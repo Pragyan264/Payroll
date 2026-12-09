@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Workspace — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body class="auth-body">
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <main class="auth-wrapper">
+    <section class="auth-card tilt-3d" data-tilt>
+      <div class="brand-pill">
+        <span class="pulse-dot"></span>
+        TinyPay AI &bull; Free for &lt; 10 Workers
+      </div>
+      <h1>Launch Your Payroll Workspace</h1>
+      <p class="muted">Stop spending hours on spreadsheets every month.</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, msg in messages %}
+            <div class="alert alert-{{ category }}">{{ msg }}</div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      <form method="POST" action="{{ url_for('register') }}" class="stack-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label>
+          <span>Your Full Name</span>
+          <input type="text" name="full_name" placeholder="Alex Rivera" required />
+        </label>
+        <label>
+          <span>Business / Team Name</span>
+          <input type="text" name="company_name" placeholder="BrightSpark Studio" required />
+        </label>
+        <label>
+          <span>Work Email</span>
+          <input type="email" name="email" placeholder="alex@brightspark.io" required />
+        </label>
+        <label>
+          <span>Password (10+ chars, upper, lower, number, symbol)</span>
+          <input type="password" name="password" minlength="10" placeholder="Create strong password" required />
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Create Workspace</button>
+      </form>
+
+      <p class="auth-footer">
+        Already have a workspace? <a href="{{ url_for('login') }}">Sign in</a>
+      </p>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+</body>
+</html>
