@@ -1,0 +1,16 @@
+# Secrets & runtime data
+.payroll.key
+payroll.db
+payroll.db-journal
+payroll.db-wal
+backups/
+*.db.gz.enc
+
+# Python / Pytest / Virtualenvs
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+.env

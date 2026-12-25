@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 Page Not Found — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body class="auth-body">
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <main class="auth-wrapper">
+    <section class="auth-card tilt-3d" data-tilt style="text-align: center;">
+      <div class="brand-pill" style="margin-bottom: 10px;">
+        <span class="pulse-dot"></span>
+        Error 404
+      </div>
+      <div style="font-size: 3.4rem; font-weight: 800; color: var(--vermillion); line-height: 1.05; margin: 8px 0;">
+        404
+      </div>
+      <h1 style="margin-top: 4px;">Page Not Found</h1>
+      <p class="muted" style="margin-bottom: 22px;">
+        The payroll page or resource you requested does not exist or may have been moved.
+      </p>
+
+      <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
+        {% if current_user.is_authenticated %}
+          <a class="btn btn-primary btn-lg" href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+        {% else %}
+          <a class="btn btn-primary btn-lg" href="{{ url_for('login') }}">Go to Sign In</a>
+        {% endif %}
+        <a class="btn btn-ghost btn-lg" href="{{ url_for('privacy') }}">Privacy Policy</a>
+      </div>
+    </section>
+  </main>
+
+  {% include "cookie_banner.html" %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+</body>
+</html>

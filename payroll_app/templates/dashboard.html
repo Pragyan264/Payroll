@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>{{ current_user.company_name }} — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="logo-cube">TP</div>
+        <div>
+          <h1>{{ current_user.company_name }}</h1>
+          <div class="muted small">
+            TinyPay AI &bull; <span id="team-cap-badge">0 / {{ max_team_size }} workers</span>
+            &bull; Signed in as {{ current_user.full_name }}
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <input type="month" id="month-picker" class="month-picker" value="{{ current_month }}" />
+        <button class="btn btn-accent" id="one-click-payroll-btn">&#9889; One-Click Payroll</button>
+        <button class="btn btn-ghost" id="est-btn">&#9878; Statutory Setup</button>
+        {% if current_user.is_admin %}
+        <a class="btn btn-ghost" href="{{ url_for('admin_panel') }}">&#128737; Admin</a>
+        {% endif %}
+        <button class="btn btn-ghost" id="security-center-btn">&#128274; Security</button>
+        <a class="btn btn-ghost" id="export-compliance-btn" href="#">Compliance CSV</a>
+        <a class="btn btn-ghost" id="export-csv-btn" href="#">Export CSV</a>
+        <a class="btn btn-ghost" href="{{ url_for('logout') }}">Sign Out</a>
+      </div>
+    </header>
+
+    <!-- 3D Tilt KPI Cards -->
+    <section class="kpi-grid">
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Net Take-Home Payroll</div>
+        <div class="kpi-value" id="kpi-net">&#8377;0.00</div>
+        <div class="kpi-sub" id="kpi-gross-sub">Gross: &#8377;0.00</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Employer Cost &amp; Gratuity</div>
+        <div class="kpi-value" id="kpi-er-cost">&#8377;0.00</div>
+        <div class="kpi-sub" id="kpi-er-sub">Contrib: &#8377;0.00 | Gratuity: &#8377;0.00</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Statutory &amp; LOP Deductions</div>
+        <div class="kpi-value" id="kpi-deductions">&#8377;0.00</div>
+        <div class="kpi-sub" id="kpi-run-status">Draft calculation</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Overtime &amp; Bonuses</div>
+        <div class="kpi-value" id="kpi-ot">&#8377;0.00</div>
+        <div class="kpi-sub" id="kpi-ot-hours">0.0 hrs | Bonus: &#8377;0.00</div>
+      </article>
+    </section>
+
+    <div class="main-grid">
+      <!-- Left Column -->
+      <div>
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Team Payroll, Attendance &amp; Leaves</h2>
+              <div class="muted small">Automated calculation for base salary, paid/unpaid leave, overtime &amp; bonuses</div>
+            </div>
+            <div class="toolbar">
+              <button class="btn btn-primary btn-sm" id="add-emp-btn">+ Add Worker</button>
+              <button class="btn btn-ghost btn-sm" id="set-wdays-btn">&#128197; Working Days / Hrs</button>
+              <button class="btn btn-ghost btn-sm" id="log-ot-btn">&#9201; Log Overtime</button>
+              <button class="btn btn-ghost btn-sm" id="mark-all-present-btn">&#10003; Mark All Present</button>
+              <button class="btn btn-ghost btn-sm" id="add-bonus-btn">&#127881; Festival Bonus</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="payroll-table">
+              <thead>
+                <tr>
+                  <th>Worker</th>
+                  <th>Base &amp; Bonus</th>
+                  <th>Attendance &amp; Leave</th>
+                  <th>Overtime</th>
+                  <th>Net Pay</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="payroll-tbody">
+                <tr><td colspan="6" class="muted">Loading payroll data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>Charts &amp; Reports</h2>
+              <div class="muted small">Real-time compensation breakdown, cost mix, and finalized run trends</div>
+            </div>
+          </div>
+          <div class="charts-grid">
+            <div class="chart-card"><img id="chart-breakdown" alt="Employee Compensation Breakdown" /></div>
+            <div class="chart-card"><img id="chart-mix" alt="Payroll Cost Mix" /></div>
+            <div class="chart-card"><img id="chart-trend" alt="Payroll Trend" /></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column -->
+      <aside>
+        <section class="panel">
+          <div class="panel-header">
+            <h2>&#10024; AI Payroll Copilot</h2>
+          </div>
+          <div class="insight-list" id="ai-insights"></div>
+
+          <div class="ai-chat-box">
+            <div class="muted small">Ask about overtime, leaves, or simulate a bonus:</div>
+            <div class="chip-row">
+              <button class="chip" data-q="Who has the highest overtime?">Highest OT?</button>
+              <button class="chip" data-q="What if I give everyone $250 festival bonus?">Simulate $250 bonus</button>
+              <button class="chip" data-q="Summarize unpaid leave deductions">Unpaid deductions?</button>
+              <button class="chip" data-q="Who has the lowest paid leave balance?">Leave balances?</button>
+            </div>
+            <form id="ai-form" style="display:flex; gap:8px;">
+              <input type="text" id="ai-question" placeholder="Ask AI Copilot..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+            </form>
+            <div class="ai-answer" id="ai-answer" style="display:none;"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>&#127881; Festival Bonuses</h2>
+            <button class="btn btn-ghost btn-sm" id="add-bonus-side-btn">+ Add</button>
+          </div>
+          <div class="bonus-list" id="bonus-list">
+            <div class="muted small">No bonuses for this month.</div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Recent Payroll Runs</h2>
+          </div>
+          <div class="bonus-list" id="history-list">
+            <div class="muted small">No finalized runs yet.</div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    {% include "footer.html" %}
+  </div>
+
+  <!-- Employee Modal -->
+  <div class="modal-backdrop" id="emp-modal">
+    <div class="modal-card" style="max-width:640px; max-height:90vh; overflow-y:auto;">
+      <div class="modal-header">
+        <h3 id="emp-modal-title">Add Worker</h3>
+        <button class="btn btn-ghost btn-sm" data-close="emp-modal">&times;</button>
+      </div>
+      <form id="emp-form" class="stack-form">
+        <input type="hidden" id="emp-id" />
+        <div class="form-grid-2">
+          <label><span>Full Name</span><input type="text" id="emp-name" required /></label>
+          <label><span>Role / Title</span><input type="text" id="emp-role" required /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Email</span><input type="email" id="emp-email" /></label>
+          <label><span>WhatsApp Phone</span><input type="text" id="emp-phone" placeholder="+91 9876543210" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Monthly Gross / CTC (&#8377;)</span><input type="number" id="emp-salary" step="0.01" min="1" required /></label>
+          <label><span>Basic Salary (&#8377;)</span><input type="number" id="emp-basic" step="0.01" min="0" placeholder="Auto 50% if blank" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>HRA (&#8377;)</span><input type="number" id="emp-hra" step="0.01" min="0" placeholder="Auto 25% if blank" /></label>
+          <label><span>Dearness Allowance / DA (&#8377;)</span><input type="number" id="emp-da" step="0.01" min="0" value="0" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Conveyance Allowance (&#8377;)</span><input type="number" id="emp-conv" step="0.01" min="0" placeholder="Auto 10%" /></label>
+          <label><span>Other Allowances (&#8377;)</span><input type="number" id="emp-other" step="0.01" min="0" placeholder="Auto 15%" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label>
+            <span>Work State (PT &amp; LWF)</span>
+            <select id="emp-state">
+              <option value="Maharashtra">Maharashtra</option>
+              <option value="Uttar Pradesh">Uttar Pradesh (No PT)</option>
+              <option value="Karnataka">Karnataka</option>
+              <option value="Delhi">Delhi (No PT)</option>
+              <option value="Tamil Nadu">Tamil Nadu</option>
+              <option value="Gujarat">Gujarat</option>
+              <option value="Telangana">Telangana</option>
+              <option value="West Bengal">West Bengal</option>
+              <option value="Haryana">Haryana (No PT)</option>
+              <option value="Rajasthan">Rajasthan (No PT/LWF)</option>
+            </select>
+          </label>
+          <label>
+            <span>Tax Regime (FY 2026-27)</span>
+            <select id="emp-regime">
+              <option value="new">New Tax Regime (Std Ded &#8377;75k)</option>
+              <option value="old">Old Tax Regime (80C/80D/HRA)</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Age (Years)</span><input type="number" id="emp-age" min="18" max="100" value="30" /></label>
+          <label>
+            <span>Gender (PT Exemptions)</span>
+            <select id="emp-gender">
+              <option value="Other">Other</option>
+              <option value="Female">Female</option>
+              <option value="Male">Male</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>80C Declaration (Old Regime &#8377;)</span><input type="number" id="emp-80c" step="100" min="0" value="0" /></label>
+          <label><span>80D + HRA Exempt (Old Regime &#8377;)</span><input type="number" id="emp-80d" step="100" min="0" value="0" /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Working Days / Month</span><input type="number" id="emp-days" min="1" max="31" value="22" required /></label>
+          <label><span>Working Hours / Day</span><input type="number" id="emp-hours-per-day" step="0.5" min="1" max="24" value="8" required /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Overtime Multiplier</span><input type="number" id="emp-ot-mult" step="0.05" min="1" value="1.5" required /></label>
+          <label><span>Annual Paid Leave Quota</span><input type="number" id="emp-leave-quota" min="0" value="12" required /></label>
+        </div>
+        <label><span>Prior TDS Deducted in FY (&#8377;)</span><input type="number" id="emp-prior-tds" step="0.01" min="0" value="0" /></label>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.84rem;">
+          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-member" style="width:auto;" /> Existing EPF Member</label>
+          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-full" style="width:auto;" /> EPF on Full Basic</label>
+          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-disabled" style="width:auto;" /> Person with Disability (ESI &#8377;25k)</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Worker</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Attendance & Overtime Modal -->
+  <div class="modal-backdrop" id="att-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="att-modal-title">Attendance &amp; Overtime</h3>
+        <button class="btn btn-ghost btn-sm" data-close="att-modal">&times;</button>
+      </div>
+      <form id="att-form" class="stack-form">
+        <input type="hidden" id="att-emp-id" />
+        <div class="form-grid-2">
+          <label><span>Present Days</span><input type="number" id="att-present" step="0.5" min="0" max="31" required /></label>
+          <label><span>Paid Leave Days</span><input type="number" id="att-paid-leave" step="0.5" min="0" max="31" required /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Unpaid Leave Days</span><input type="number" id="att-unpaid-leave" step="0.5" min="0" max="31" required /></label>
+          <label><span>Overtime Hours</span><input type="number" id="att-ot-hours" step="0.5" min="0" required /></label>
+        </div>
+        <div class="form-grid-2">
+          <label><span>Arrears (&#8377;)</span><input type="number" id="att-arrears" step="0.01" min="0" value="0" /></label>
+          <label><span>Performance Incentives (&#8377;)</span><input type="number" id="att-incentives" step="0.01" min="0" value="0" /></label>
+        </div>
+        <label><span>Notes</span><input type="text" id="att-notes" placeholder="Optional note..." /></label>
+        <div class="payslip-3d-card" id="att-live-preview">
+          <div class="payslip-line"><span>Working Days (P + PL + UL)</span><strong id="prev-working-check">22 / 22 days</strong></div>
+          <div class="payslip-line"><span>Per-Day Salary (All Working Days)</span><strong id="prev-daily-rate">&#8377;0.00 / day</strong></div>
+          <div class="payslip-line"><span>Est. Overtime Pay</span><strong id="prev-ot-pay">&#8377;0.00</strong></div>
+          <div class="payslip-line"><span>Est. Unpaid Deduction (LOP)</span><strong id="prev-unpaid-ded">-&#8377;0.00</strong></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Attendance &amp; Recalculate</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Monthly Working Days Modal -->
+  <div class="modal-backdrop" id="wdays-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>&#128197; Set Monthly Working Days &amp; Hours</h3>
+        <button class="btn btn-ghost btn-sm" data-close="wdays-modal">&times;</button>
+      </div>
+      <form id="wdays-form" class="stack-form">
+        <label>
+          <span>Apply To</span>
+          <select id="wdays-emp-id" required></select>
+        </label>
+        <div class="form-grid-2">
+          <label>
+            <span>Working Days / Month (1&ndash;31)</span>
+            <input type="number" id="wdays-input" min="1" max="31" value="22" required />
+          </label>
+          <label>
+            <span>Per-Day Working Hours (1&ndash;24)</span>
+            <input type="number" id="wdays-hours-input" step="0.5" min="1" max="24" value="8" required />
+          </label>
+        </div>
+        <div class="muted small">
+          Updates monthly working days and per-day working hours, adjusting present days while preserving recorded paid/unpaid leaves.
+        </div>
+        <button type="submit" class="btn btn-primary">Save Working Days &amp; Hours</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Overtime Modal -->
+  <div class="modal-backdrop" id="ot-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Log Overtime Hours</h3>
+        <button class="btn btn-ghost btn-sm" data-close="ot-modal">&times;</button>
+      </div>
+      <form id="ot-form" class="stack-form">
+        <label>
+          <span>Worker</span>
+          <select id="ot-emp-id" required></select>
+        </label>
+        <div class="form-grid-2">
+          <label>
+            <span>Overtime Hours (this month)</span>
+            <input type="number" id="ot-hours-input" step="0.5" min="0" required />
+          </label>
+          <label>
+            <span>Per-Day Working Hours</span>
+            <input type="number" id="ot-hours-per-day-input" step="0.5" min="1" max="24" value="8" required />
+          </label>
+        </div>
+        <label>
+          <span>Overtime Note (optional)</span>
+          <input type="text" id="ot-notes-input" placeholder="e.g. Weekend release, client deadline" />
+        </label>
+        <div class="payslip-3d-card">
+          <div class="payslip-line"><span>Hourly Rate &times; Multiplier</span><strong id="ot-rate-info">$0.00 / hr</strong></div>
+          <div class="payslip-line"><span>Estimated Overtime Pay</span><strong id="ot-pay-preview">$0.00</strong></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Overtime Hours</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Festival Bonus Modal -->
+  <div class="modal-backdrop" id="bonus-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add Festival Bonus / Incentive</h3>
+        <button class="btn btn-ghost btn-sm" data-close="bonus-modal">&times;</button>
+      </div>
+      <form id="bonus-form" class="stack-form">
+        <label>
+          <span>Recipient</span>
+          <select id="bonus-emp-id" required></select>
+        </label>
+        <label>
+          <span>Festival / Incentive Title</span>
+          <input type="text" id="bonus-title" placeholder="e.g. Diwali Bonus, Year-End Incentive" required />
+        </label>
+        <label>
+          <span>Amount ($)</span>
+          <input type="number" id="bonus-amount" step="0.01" min="1" required />
+        </label>
+        <button type="submit" class="btn btn-accent">Apply Bonus</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3D Payslip Preview Modal -->
+  <div class="modal-backdrop" id="payslip-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="payslip-modal-title">Employee Payslip</h3>
+        <button class="btn btn-ghost btn-sm" data-close="payslip-modal">&times;</button>
+      </div>
+      <div class="payslip-3d-card tilt-3d" data-tilt id="payslip-preview-body"></div>
+      <div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-ghost" data-close="payslip-modal">Close</button>
+        <button class="btn btn-accent" id="payslip-wa-btn">&#128172; Send WhatsApp</button>
+        <a class="btn btn-primary" id="download-pdf-link" href="#">&#128196; Download PDF Payslip</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Notification Modal -->
+  <div class="modal-backdrop" id="wa-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="wa-modal-title">&#128172; WhatsApp Salary Notification</h3>
+        <button class="btn btn-ghost btn-sm" data-close="wa-modal">&times;</button>
+      </div>
+      <div class="small muted" id="wa-recipient-info" style="margin-bottom:10px;"></div>
+      <textarea id="wa-message-preview" rows="9" readonly style="font-family:inherit; line-height:1.45; margin-bottom:12px;"></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-ghost" id="wa-copy-btn">Copy Message</button>
+        <a class="btn btn-accent" id="wa-open-link" href="#" target="_blank" rel="noopener noreferrer">Open WhatsApp &amp; Send</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Security Center Modal -->
+  <div class="modal-backdrop" id="security-modal">
+    <div class="modal-card" style="max-width:640px; max-height:88vh; overflow-y:auto;">
+      <div class="modal-header">
+        <h3>&#128274; Security &amp; Backup Center</h3>
+        <button class="btn btn-ghost btn-sm" data-close="security-modal">&times;</button>
+      </div>
+
+      <div class="payslip-3d-card">
+        <div class="payslip-line"><span>Password Hashing</span><strong class="badge badge-emerald">Argon2id</strong></div>
+        <div class="payslip-line"><span>Database PII Encryption</span><strong class="badge badge-emerald">Fernet AES-128 + HMAC</strong></div>
+        <div class="payslip-line"><span>CSRF, XSS &amp; Rate Limiting</span><strong class="badge badge-emerald">Active</strong></div>
+        <div class="payslip-line"><span>Two-Factor Auth (2FA)</span><strong id="sec-2fa-badge" class="badge badge-amber">Checking...</strong></div>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <h4 style="margin:0 0 8px;">Two-Factor Authentication (TOTP)</h4>
+        <div id="sec-2fa-controls" style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;"></div>
+        <div id="sec-2fa-setup-box" style="display:none; margin-top:10px;" class="payslip-3d-card">
+          <div class="small muted">Scan this QR code with Google Authenticator / Authy (or enter the secret key manually):</div>
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:10px 0;">
+            <img id="sec-2fa-qr" alt="2FA QR Code" style="width:150px; height:150px; border-radius:12px; border:1px solid var(--border); background:#FAF8F2; padding:6px;" />
+            <div style="flex:1; min-width:180px;">
+              <div class="small muted">Manual Setup Key</div>
+              <div style="font-family:monospace; font-size:0.95rem; margin:6px 0; word-break:break-all; font-weight:700;" id="sec-2fa-secret"></div>
+            </div>
+          </div>
+          <form id="sec-2fa-enable-form" style="display:flex; gap:8px; margin-top:8px;">
+            <input type="text" id="sec-2fa-code" placeholder="Enter 6-digit code" maxlength="6" required />
+            <button type="submit" class="btn btn-accent btn-sm">Verify &amp; Enable 2FA</button>
+          </form>
+        </div>
+      </div>
+
+      <div style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <h4 style="margin:0;">Encrypted Database Backups</h4>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-primary btn-sm" id="sec-create-backup-btn">+ Create Backup</button>
+            <button class="btn btn-ghost btn-sm" id="sec-test-restore-btn">&#10003; Test Restore</button>
+          </div>
+        </div>
+        <div id="sec-restore-result" class="ai-answer" style="display:none; margin-bottom:8px;"></div>
+        <div id="sec-backups-list" class="bonus-list"></div>
+      </div>
+
+      <div>
+        <h4 style="margin:0 0 8px;">Recent Security Audit Logs</h4>
+        <div id="sec-audit-list" class="bonus-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Establishment Statutory Settings Modal -->
+  <div class="modal-backdrop" id="est-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>&#9878; Establishment Statutory Setup</h3>
+        <button class="btn btn-ghost btn-sm" data-close="est-modal">&times;</button>
+      </div>
+      <form id="est-form" class="stack-form">
+        <label>
+          <span>Primary Establishment State</span>
+          <select id="est-state">
+            <option value="Maharashtra">Maharashtra</option>
+            <option value="Uttar Pradesh">Uttar Pradesh (No PT)</option>
+            <option value="Karnataka">Karnataka</option>
+            <option value="Delhi">Delhi (No PT)</option>
+            <option value="Tamil Nadu">Tamil Nadu</option>
+            <option value="Gujarat">Gujarat</option>
+            <option value="Telangana">Telangana</option>
+            <option value="West Bengal">West Bengal</option>
+            <option value="Haryana">Haryana (No PT)</option>
+            <option value="Rajasthan">Rajasthan (No PT/LWF)</option>
+          </select>
+        </label>
+        <div class="payslip-3d-card" style="display:grid; gap:10px; font-size:0.86rem;">
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-apply-state" checked style="width:auto;" /> Apply this state to all active workers</label>
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-epf" style="width:auto;" /> Registered for EPF (Voluntary if &lt; 20 workers)</label>
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-esi" style="width:auto;" /> Registered for ESI (Voluntary if &lt; 10 workers)</label>
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-pt" style="width:auto;" /> Professional Tax (PT) Applicable (auto-skipped in UP/Delhi)</label>
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-lwf" style="width:auto;" /> Labour Welfare Fund (LWF) Enabled</label>
+          <label style="display:flex; align-items:center; gap:8px;"><input type="checkbox" id="est-gratuity" style="width:auto;" /> Accrue Gratuity Liability (Voluntary if &lt; 10 workers)</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Statutory Settings</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tax & Statutory Eligibility Breakdown Modal -->
+  <div class="modal-backdrop" id="tax-modal">
+    <div class="modal-card" style="max-width:660px; max-height:90vh; overflow-y:auto;">
+      <div class="modal-header">
+        <h3 id="tax-modal-title">Statutory Eligibility &amp; Tax Breakdown</h3>
+        <button class="btn btn-ghost btn-sm" data-close="tax-modal">&times;</button>
+      </div>
+      <div id="tax-modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  {% include "cookie_banner.html" %}
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

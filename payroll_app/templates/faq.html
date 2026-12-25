@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FAQ — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <main class="app-shell" style="max-width: 960px;">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="logo-cube">TP</div>
+        <div>
+          <h1>Frequently Asked Questions</h1>
+          <div class="muted small">TinyPay AI Payroll &bull; Indian Small Business Guide</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        {% if current_user.is_authenticated %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+        {% else %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('login') }}">Sign In</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="brand-pill" style="margin-bottom: 12px;">
+        <span class="pulse-dot"></span>
+        Help &amp; Compliance Answers
+      </div>
+      <h2 style="margin-top: 0;">Common Questions About TinyPay AI</h2>
+
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>1. Why is TinyPay AI capped at fewer than 10 workers?</summary>
+          <p>
+            TinyPay AI is purpose-built for micro and small businesses (1 to 9 active workers) that spend hours on spreadsheets each month because enterprise payroll software is over-complicated and expensive for tiny teams.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>2. How is per-day salary and Loss of Pay (LOP) calculated?</summary>
+          <p>
+            Working days equal <strong>Present Days + Paid Leaves + Unpaid Leaves</strong>. Per-day salary is always calculated as <code>Monthly Salary &divide; Total Working Days</code>, and unpaid leave deduction is <code>Unpaid Leaves &times; Per-Day Salary</code>.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>3. Does the system automatically apply EPF, ESI, PT, LWF, and Gratuity?</summary>
+          <p>
+            Yes. Our Self-Adjustment Engine checks your establishment registration, worker count, state rules, wage ceilings (such as &#8377;15,000 for EPF and &#8377;21,000 for ESI), the 50% allowance add-back rule, and gender/age exemptions. For example, Professional Tax is automatically skipped in Uttar Pradesh and Delhi, and Gratuity is accrued as an employer liability without deducting from employee take-home pay.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>4. Which Income Tax (TDS) regimes are supported?</summary>
+          <p>
+            Both the <strong>FY 2026&ndash;27 New Tax Regime</strong> (&#8377;75,000 standard deduction, Section 87A rebate up to &#8377;12,00,000 taxable income + marginal relief) and the <strong>Old Tax Regime</strong> (&#8377;50,000 standard deduction, 80C/80D/HRA declarations, and senior/super-senior age slabs), plus surcharge and 4% Health &amp; Education Cess.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>5. Can employees receive salary details on WhatsApp and PDF?</summary>
+          <p>
+            Yes. You can download a detailed Indian statutory PDF payslip for any worker or click <strong>WhatsApp</strong> to send a formatted breakdown of base salary, leaves, overtime, deductions, and net take-home pay.
+          </p>
+        </details>
+
+        <details class="faq-item">
+          <summary>6. How is my payroll data protected?</summary>
+          <p>
+            Passwords are hashed with Argon2id, optional QR-based TOTP 2FA protects sign-ins, sensitive employee contact fields (email and phone) are encrypted at rest with AES-128 + HMAC, and automatic encrypted database backups can be integrity-tested from the Security Center.
+          </p>
+        </details>
+      </div>
+    </section>
+
+    {% include "footer.html" %}
+  </main>
+
+  {% include "cookie_banner.html" %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<div class="cookie-banner" id="cookie-banner" role="dialog" aria-live="polite" aria-label="Cookie Consent" hidden>
+  <div class="cookie-banner-text">
+    <strong>Cookie &amp; Session Notice:</strong>
+    TinyPay AI uses essential <code>HttpOnly</code> session and CSRF cookies to keep your payroll workspace secure.
+    See our <a href="{{ url_for('privacy') }}">Privacy Policy</a> and <a href="{{ url_for('terms') }}">Terms</a>.
+  </div>
+  <div class="cookie-banner-actions">
+    <button type="button" class="btn btn-ghost btn-sm" id="cookie-essential-btn">Essential Only</button>
+    <button type="button" class="btn btn-primary btn-sm" id="cookie-accept-btn">Accept All</button>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/cookie_banner.js') }}"></script>

@@ -1,0 +1,78 @@
+<footer class="site-footer">
+  <div class="site-footer-grid">
+    <!-- Column 1: Company & Product Owner -->
+    <div class="site-footer-col">
+      <div class="site-footer-brand">
+        <div class="logo-cube" style="width:36px; height:36px; font-size:0.9rem; border-radius:10px;">TP</div>
+        <div>
+          <strong style="font-size:0.98rem;">TinyPay AI Payroll</strong>
+          <div class="muted small">Company: {{ current_user.company_name if current_user.is_authenticated else 'TinyPay
+            AI' }}</div>
+        </div>
+      </div>
+      <div class="muted" style="line-height:1.5; margin-bottom:10px;">
+        Automated Indian payroll, statutory compliance, PDF payslips, and AI copilot built exclusively for small teams
+        with fewer than 10 employees.
+      </div>
+      <div class="badge badge-amber">Owner of this product: Pending</div>
+    </div>
+
+    <!-- Column 2: Product Numbers & Details -->
+    <div class="site-footer-col">
+      <h4>Product Numbers &amp; Capabilities</h4>
+      <div class="site-footer-stats">
+        <div class="footer-stat">
+          <strong>&lt; 10 Workers</strong>
+          <span class="muted small">Up to 9 active staff/team</span>
+        </div>
+        <div class="footer-stat">
+          <strong>FY 2026&ndash;27</strong>
+          <span class="muted small">New &amp; Old Tax Regimes</span>
+        </div>
+        <div class="footer-stat">
+          <strong>6 Statutory Laws</strong>
+          <span class="muted small">TDS, EPF, ESI, PT, LWF, Gratuity</span>
+        </div>
+        <div class="footer-stat">
+          <strong>1-Click Run</strong>
+          <span class="muted small">PDF Payslips &amp; CSV Reports</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Column 3: Contact Us -->
+    <div class="site-footer-col">
+      <h4>Contact Us</h4>
+      <div class="footer-contact-list muted">
+        <div><strong>Support Email:</strong> <a href="mailto:support@tinypay.local">support@tinypay.local</a></div>
+        <div><strong>Phone / WhatsApp:</strong> <a href="tel:+919876543210">+91 98765 43210</a></div>
+        <div><strong>Hours:</strong> Mon&ndash;Sat, 9:30 AM &ndash; 6:30 PM IST</div>
+      </div>
+      <div class="footer-social-links" aria-label="Social Media Handles">
+        <a class="footer-social-pill" href="https://linkedin.com" target="_blank" rel="noopener noreferrer">LinkedIn &bull; @tinypayai</a>
+        <a class="footer-social-pill" href="https://x.com" target="_blank" rel="noopener noreferrer">X &bull; @tinypayai</a>
+        <a class="footer-social-pill" href="https://instagram.com" target="_blank" rel="noopener noreferrer">Instagram &bull; @tinypayai</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="site-footer-bottom">
+    <div class="muted small">
+      &copy; 2026 TinyPay AI Payroll &bull; Company Owner: Pending
+    </div>
+    <nav class="site-footer-links" aria-label="Footer Navigation">
+      {% if current_user.is_authenticated %}
+      <a href="{{ url_for('dashboard') }}">Dashboard</a>
+      {% if current_user.is_admin %}
+      <a href="{{ url_for('admin_panel') }}">Admin Panel</a>
+      {% endif %}
+      {% else %}
+      <a href="{{ url_for('login') }}">Sign In</a>
+      {% endif %}
+      <a href="{{ url_for('faq') }}">FAQ</a>
+      <a href="{{ url_for('privacy') }}">Privacy Policy</a>
+      <a href="{{ url_for('terms') }}">Terms &amp; Conditions</a>
+      <a href="#" onclick="window.__reopenCookieBanner?.(); return false;">Cookie Settings</a>
+    </nav>
+  </div>
+</footer>

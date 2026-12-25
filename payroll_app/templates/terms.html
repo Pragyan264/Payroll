@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terms &amp; Conditions — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <main class="app-shell" style="max-width: 920px;">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="logo-cube">TP</div>
+        <div>
+          <h1>Terms &amp; Conditions</h1>
+          <div class="muted small">TinyPay AI &bull; Effective December 2026</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('privacy') }}">Privacy Policy</a>
+        {% if current_user.is_authenticated %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+        {% else %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('login') }}">Sign In</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <article class="panel" style="line-height: 1.65;">
+      <div class="brand-pill" style="margin-bottom: 14px;">
+        <span class="pulse-dot"></span>
+        Service Terms for Tiny Teams (&lt; 10 Workers)
+      </div>
+
+      <h2>1. Acceptance of Terms</h2>
+      <p class="muted">
+        By creating a workspace or signing into TinyPay AI, you agree to these Terms &amp; Conditions and our <a href="{{ url_for('privacy') }}" style="color: var(--primary); font-weight: 700;">Privacy Policy</a>.
+      </p>
+
+      <h2>2. Tiny-Team Scope</h2>
+      <p class="muted">
+        TinyPay AI is purpose-built for small businesses employing <strong>fewer than 10 workers</strong> (maximum 9 active employees per workspace). Attempting to circumvent team limits or automate abusive traffic is prohibited.
+      </p>
+
+      <h2>3. Employer Payroll Responsibility</h2>
+      <ul>
+        <li>TinyPay AI automates calculations for base salary, paid/unpaid leave, overtime pay, festival bonuses, and PDF payslip generation.</li>
+        <li>You remain responsible for verifying final figures, applicable local labor laws, statutory tax withholdings, and timely disbursement to your workers.</li>
+      </ul>
+
+      <h2>4. Account Security</h2>
+      <p class="muted">
+        You are responsible for safeguarding your workspace credentials, enabling Two-Factor Authentication (2FA) where appropriate, and protecting downloaded PDF payslips and encrypted backup files.
+      </p>
+
+      <h2>5. Limitation of Liability</h2>
+      <p class="muted">
+        TinyPay AI is provided "as is" without warranties of any kind. To the maximum extent permitted by law, TinyPay AI shall not be liable for indirect, incidental, or consequential damages arising from payroll misconfigurations, third-party outages, or unauthorized credential sharing.
+      </p>
+
+      <h2>6. Changes to Terms</h2>
+      <p class="muted">
+        We may update these Terms &amp; Conditions periodically. Continued use of the service after updates constitutes acceptance of the revised terms.
+      </p>
+    </article>
+
+    {% include "footer.html" %}
+  </main>
+
+  {% include "cookie_banner.html" %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+</body>
+</html>

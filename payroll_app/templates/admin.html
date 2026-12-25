@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Admin Panel — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="logo-cube">TP</div>
+        <div>
+          <h1>Admin Panel &mdash; All Users</h1>
+          <div class="muted small">Signed in as {{ current_user.full_name }} ({{ current_user.email }})</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">&#8592; Payroll Dashboard</a>
+        <a class="btn btn-ghost" href="{{ url_for('logout') }}">Sign Out</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Total Users</div>
+        <div class="kpi-value" id="adm-total-users">0</div>
+        <div class="kpi-sub">Registered workspaces</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">2FA Protected</div>
+        <div class="kpi-value" id="adm-2fa-users">0</div>
+        <div class="kpi-sub">TOTP enabled accounts</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Locked Accounts</div>
+        <div class="kpi-value" id="adm-locked-users">0</div>
+        <div class="kpi-sub">Brute-force lockouts</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Active Workers</div>
+        <div class="kpi-value" id="adm-total-workers">0</div>
+        <div class="kpi-sub">Across all workspaces</div>
+      </article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Registered Users &amp; Workspaces</h2>
+          <div class="muted small">View all users, 2FA status, active team counts, and account lock status</div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="adm-refresh-btn">Refresh</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>User &amp; Email</th>
+              <th>Company / Workspace</th>
+              <th>Role</th>
+              <th>2FA</th>
+              <th>Workers / Runs</th>
+              <th>Security Status</th>
+              <th>Joined</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="adm-users-tbody">
+            <tr><td colspan="9" class="muted">Loading users...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>System Audit Logs</h2>
+          <div class="muted small">Latest 20 authentication, admin, payroll, and backup events</div>
+        </div>
+      </div>
+      <div class="bonus-list" id="adm-audit-list">
+        <div class="muted small">Loading logs...</div>
+      </div>
+    </section>
+
+    {% include "footer.html" %}
+  </div>
+
+  <div class="toast" id="toast"></div>
+  {% include "cookie_banner.html" %}
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</body>
+</html>
