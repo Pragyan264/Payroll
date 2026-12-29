@@ -241,6 +241,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .topbar {
+  position: relative;
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -293,6 +295,8 @@ input:focus, select:focus, textarea:focus {
 
 /* 3D Tilt KPI Grid */
 .kpi-grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 16px;
@@ -859,4 +863,91 @@ tr:hover td {
   color: var(--muted);
   line-height: 1.6;
   font-size: 0.9rem;
+}
+
+/* Notifications Bell & Dropdown */
+.notif-wrap {
+  position: relative;
+  display: inline-block;
+}
+
+.notif-btn {
+  position: relative;
+}
+
+.notif-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--vermillion);
+  color: #F1EEE3;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: none;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(227, 66, 52, 0.45);
+}
+
+.notif-badge.show {
+  display: grid;
+}
+
+.notif-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  max-height: 420px;
+  overflow-y: auto;
+  background: #FAF8F2;
+  border: 1px solid var(--border-glow);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 24px 56px rgba(36, 46, 39, 0.28);
+  z-index: 200;
+  display: none;
+}
+
+.notif-dropdown.open {
+  display: block;
+}
+
+.notif-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.notif-list {
+  display: grid;
+  gap: 8px;
+}
+
+.notif-item {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FAF8F2;
+  border: 1px solid var(--border);
+  text-decoration: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  transition: border-color 0.2s;
+}
+
+.notif-item.unread {
+  border-color: var(--vermillion);
+  background: rgba(227, 66, 52, 0.06);
+}
+
+.notif-item:hover {
+  border-color: var(--primary);
 }

@@ -38,13 +38,16 @@
 ## UI, Pages & Integrations
 - [x] Deep Sage Green (`#4B5A50`), Warm Ivory (`#F1EEE3`), Vibrant Vermillion Red (`#E34234`) 3D UI
 - [x] WhatsApp payroll notification modal & `wa.me` / Twilio delivery
-- [x] Admin Panel (`/admin`) restricted to `is_admin = 1` (demo user permanently blocked)
+- [x] **Company vs. Shop** account type selection on `/register` (Shop accounts hide all tax/statutory controls, calculations, and tax lines)
+- [x] **Contact Us** page (`/contact`) with required consent checkbox, Fernet-encrypted PII, `Pending`/`Solved` history, follow-up reference, and admin lock after `Solved`
+- [x] **Admin & Client Notification System** (`🔔 Alerts` bell + dropdown, isolated strictly to admins on new queries and to the originating client when solved)
+- [x] Admin Panel (`/admin`) restricted to `is_admin = 1` (demo user permanently blocked) with Pending Inquiries KPI & solver
 - [x] Privacy Policy (`/privacy`), Terms & Conditions (`/terms`), FAQ (`/faq`), and Custom 404 (`/404`)
 - [x] Cookie consent banner without FOUC (`hidden` attribute)
-- [x] 3-column Footer with company/owner (`Pending`), product numbers, Contact Us, and social handles
+- [x] 3-column Footer branded for **Pragyan Solutions** (`Company: Pragyan Solutions`, Instagram `@pragyansolutions`), product numbers, Contact Us, and social handles
 - [x] Comprehensive `README.md` and project governance docs (`PRD.md`, `Architecture.md`, `rules.md`, `Design.md`, `Tasks.md`, `memory.md`)
 
 ## Pending / Future Enhancements
 - [ ] Configure production `SMTP_*` and `TWILIO_*` environment variables for live email/WhatsApp dispatch
-- [ ] Set final Product Owner name in `footer.html` (currently `Pending`)
+- [x] Set final Product Owner name in `footer.html` (`Pragyan Solutions`)
 - [ ] Add multi-year FY rule switcher UI for historical/upcoming Indian budgets

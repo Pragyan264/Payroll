@@ -21,6 +21,8 @@
       </div>
 
       <div class="topbar-actions">
+        {% include "notification_bell.html" %}
+        <a class="btn btn-accent" href="#adm-contacts-section">&#128233; Contact Inquiries</a>
         <a class="btn btn-ghost" href="{{ url_for('dashboard') }}">&#8592; Payroll Dashboard</a>
         <a class="btn btn-ghost" href="{{ url_for('logout') }}">Sign Out</a>
       </div>
@@ -46,6 +48,11 @@
         <div class="kpi-label">Active Workers</div>
         <div class="kpi-value" id="adm-total-workers">0</div>
         <div class="kpi-sub">Across all workspaces</div>
+      </article>
+      <article class="kpi-card tilt-3d" data-tilt>
+        <div class="kpi-label">Pending Inquiries</div>
+        <div class="kpi-value" id="adm-pending-contacts">0</div>
+        <div class="kpi-sub" id="adm-total-contacts-sub">0 total inquiries</div>
       </article>
     </section>
 
@@ -77,6 +84,23 @@
             <tr><td colspan="9" class="muted">Loading users...</td></tr>
           </tbody>
         </table>
+      </div>
+    </section>
+
+    <section class="panel" id="adm-contacts-section">
+      <div class="panel-header">
+        <div>
+          <h2>Client Contact Inquiries &amp; Solutions</h2>
+          <div class="muted small">View all Contact Us forms submitted by users and provide official solutions</div>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-primary btn-sm adm-contact-filter" data-filter="all">All</button>
+          <button type="button" class="btn btn-ghost btn-sm adm-contact-filter" data-filter="Pending">Pending</button>
+          <button type="button" class="btn btn-ghost btn-sm adm-contact-filter" data-filter="Solved">Solved</button>
+        </div>
+      </div>
+      <div class="bonus-list" id="adm-contacts-list">
+        <div class="muted small">Loading inquiries...</div>
       </div>
     </section>
 

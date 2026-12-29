@@ -22,17 +22,20 @@ Small business owners with fewer than 10 employees spend hours every month manua
 3. **Paid & Unpaid Leave Accounting**: Tracks annual `paid_leave_quota` across prior months of the calendar year and automatically converts excess paid leave into unpaid leave (Loss of Pay).
 4. **Overtime Calculator**: Configurable per-day working hours (default `8.0`) and overtime multiplier (default `1.5x`) with dedicated **Log Overtime** and inline **+ Set OT** controls.
 5. **Festival Bonuses & Incentives**: Apply bonuses to individual workers or the entire tiny team in one click.
-6. **Automated Indian Tax & Statutory Self-Adjustment Engine**:
+6. **Account Modes (`Company` vs `Shop`)**:
+   - Chosen at registration (`/register`): **Company** accounts see the full Indian tax and statutory deduction engine, while **Shop** accounts hide the tax system completely and run simplified payroll (Base Salary, Leaves, Overtime, Bonuses, Unpaid Leave Deductions).
+7. **Automated Indian Tax & Statutory Self-Adjustment Engine** *(Company accounts)*:
    - **Income Tax (TDS FY 2026–27)**: New & Old regimes, age-based senior/super-senior slabs, `₹75,000` / `₹50,000` standard deductions, Section 87A rebate + marginal relief, surcharge + marginal relief, 4% cess, and remaining-FY-month TDS distribution.
    - **EPF** (`12%` Emp / `12%` Er, `₹15,000` ceiling, headcount & existing-member checks, 50% allowance add-back rule).
    - **ESI** (`0.75%` Emp / `3.25%` Er, `₹21,000` ceiling / `₹25,000` disability ceiling).
    - **Professional Tax (PT)**: State-wise slabs and exemptions (skipped in Uttar Pradesh, Delhi, Haryana, Rajasthan; female `<= ₹25,000` exemption in Maharashtra; etc.).
    - **Labour Welfare Fund (LWF)**: State-wise applicability and monthly/half-yearly/annual schedules.
    - **Gratuity Liability**: Employer-only accrual (`15/26 × (Basic + DA) / 12`), never deducted from employee take-home pay.
-7. **One-Click Payroll & Exports**: Finalize monthly runs (`payroll_runs` + `payslips` snapshots), export Payroll CSV and Indian Compliance CSV.
-8. **Downloadable PDF Payslips & WhatsApp Notifications**: 3D payslip preview, ReportLab PDF download, and pre-filled WhatsApp salary summary (`wa.me` or Twilio API).
-9. **Charts & AI Payroll Copilot**: Matplotlib compensation/mix/trend charts and natural-language Q&A + what-if bonus simulations.
-10. **Security, Legal & Admin**: Argon2id, strong password policy, email verification, password reset links, QR TOTP 2FA, brute-force lockout, Fernet PII encryption, encrypted backups + restore tests, Admin Panel (`/admin`), Privacy Policy, Terms & Conditions, FAQ, Cookie Consent Banner, and custom 404 page.
+8. **One-Click Payroll & Exports**: Finalize monthly runs (`payroll_runs` + `payslips` snapshots), export Payroll CSV and Indian Compliance CSV (Company accounts).
+9. **Downloadable PDF Payslips & WhatsApp Notifications**: 3D payslip preview, ReportLab PDF download (adapted for Company vs Shop), and pre-filled WhatsApp salary summary (`wa.me` or Twilio API).
+10. **Charts & AI Payroll Copilot**: Matplotlib compensation/mix/trend charts and natural-language Q&A + what-if bonus simulations.
+11. **Contact Us, Support Tracking & Notifications**: `/contact` page with required user consent, `Pending`/`Solved` inquiry tracking, follow-up reference dropdown, Admin Panel resolution (locked once `Solved`), and real-time polling Admin & Client notification bell (`🔔 Alerts`).
+12. **Security, Legal & Admin**: Argon2id, strong password policy, email verification, password reset links, QR TOTP 2FA, brute-force lockout, Fernet PII encryption, encrypted backups + restore tests, Admin Panel (`/admin`), Privacy Policy, Terms & Conditions, FAQ, Cookie Consent Banner, and custom 404 page.
 
 ---
 
@@ -45,6 +48,8 @@ Small business owners with fewer than 10 employees spend hours every month manua
 - **FR-6**: Never deduct Gratuity from employee net pay; include it in `employer_payroll_cost`.
 - **FR-7**: Allow authorized admins (`is_admin = 1`) to override eligible deductions only with a documented reason, while blocking illegal overrides (e.g., disabling TDS or mandatory ESI `<= ₹21,000`).
 - **FR-8**: Require email verification before login and support self-service password reset via expiring SHA-256 tokens.
+- **FR-9**: Hide all statutory tax calculations, UI controls, and tax reports when `business_type == 'shop'`.
+- **FR-10**: Require explicit consent on `/contact`, store inquiry status (`Pending`/`Solved`), lock inquiries once `Solved` by an admin, and deliver targeted notifications to admins on new queries and strictly to the originating client when solved.
 
 ---
 
@@ -74,5 +79,5 @@ Small business owners with fewer than 10 employees spend hours every month manua
 ---
 
 ## 9. Success Criteria
-- All 18+ automated Pytest tests pass (`python -m pytest -v`) covering payroll math, FY 2026–27 tax slabs, 50% allowance add-back, state-wise PT/LWF, security controls, and UI routes.
-- A small business owner can configure their state, add up to 9 workers, record attendance/overtime/bonuses, run one-click payroll, and download PDF payslips or send WhatsApp summaries in under 2 minutes.
+- All **21 automated Pytest tests** pass (`python -m pytest -v`) covering payroll math, FY 2026–27 tax slabs, 50% allowance add-back, state-wise PT/LWF, Company vs Shop isolation, Contact Us + Admin notifications, security controls, and UI routes.
+- A small business owner can configure their account (`Company` or `Shop`), add up to 9 workers, record attendance/overtime/bonuses, run one-click payroll, and download PDF payslips or send WhatsApp summaries in under 2 minutes.

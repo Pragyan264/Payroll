@@ -46,6 +46,7 @@ from .security import (
     RateLimiter,
     auto_backup_if_due,
     create_encrypted_backup,
+    decrypt_value,
     encrypt_value,
     generate_reset_token,
     generate_totp_qr_data_uri,
@@ -79,6 +80,8 @@ class User(UserMixin):
         self.totp_enabled = bool(row["totp_enabled"]) if "totp_enabled" in row.keys() else False
         self.is_admin = bool(row["is_admin"]) if "is_admin" in row.keys() else False
         self.email_verified = bool(row["email_verified"]) if "email_verified" in row.keys() else True
+        btype = row["business_type"] if "business_type" in row.keys() and row["business_type"] else "company"
+        self.business_type = btype if btype in ("company", "shop") else "company"
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -170,7 +173,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         if app.config.get("RATE_LIMIT_ENABLED", True):
             ip = request.remote_addr or "127.0.0.1"
             if (
-                request.path in ("/login", "/login/2fa", "/register", "/forgot-password", "/verify-email/resend")
+                request.path in ("/login", "/login/2fa", "/register", "/forgot-password", "/verify-email/resend", "/contact")
                 or request.path.startswith("/reset-password/")
             ):
                 ok, retry = limiter.check(f"auth:{ip}", limit=15, window_seconds=60)
@@ -255,6 +258,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
                     log_audit(conn, row["id"], "LOGIN_SUCCESS", f"Signed in as {email}")
                     conn.commit()
+                    session.pop("my_contact_ids", None)
                     login_user(User(row), remember=True)
                     return redirect(url_for("dashboard"))
 
@@ -291,6 +295,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             row = conn.execute("SELECT * FROM users WHERE id = ?", (int(pending_id),)).fetchone()
             if row and row["totp_secret"] and verify_totp_code(row["totp_secret"], code):
                 session.pop("pending_2fa_user_id", None)
+                session.pop("my_contact_ids", None)
                 log_audit(conn, row["id"], "LOGIN_2FA_SUCCESS", "2FA verified")
                 conn.commit()
                 login_user(User(row), remember=True)
@@ -309,6 +314,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             company_name = (request.form.get("company_name") or "").strip() or "My Tiny Team"
             email = (request.form.get("email") or "").strip().lower()
             password = request.form.get("password") or ""
+            business_type = (request.form.get("business_type") or "company").strip().lower()
+            if business_type not in ("company", "shop"):
+                business_type = "company"
 
             if not full_name or not email:
                 flash("Please provide your name and a valid email.", "error")
@@ -328,12 +336,21 @@ def create_app(test_config: dict | None = None) -> Flask:
             now = datetime.now(timezone.utc)
             cur = conn.execute(
                 """
-                INSERT INTO users (email, full_name, company_name, password_hash, email_verified, created_at)
-                VALUES (?, ?, ?, ?, 0, ?)
+                INSERT INTO users (email, full_name, company_name, password_hash, email_verified, business_type, created_at)
+                VALUES (?, ?, ?, ?, 0, ?, ?)
                 """,
-                (email, full_name, company_name, hash_password(password), now.isoformat()),
+                (email, full_name, company_name, hash_password(password), business_type, now.isoformat()),
             )
             user_id = cur.lastrowid
+            if business_type == "shop":
+                conn.execute(
+                    """
+                    INSERT INTO establishment_settings (
+                        user_id, state, epf_registered, esi_registered, pt_registered, lwf_registered, gratuity_applicable, updated_at
+                    ) VALUES (?, 'Maharashtra', 0, 0, 0, 0, 0, ?)
+                    """,
+                    (user_id, now.isoformat()),
+                )
             raw_token, token_hash = generate_reset_token()
             expires_at = (now + timedelta(hours=24)).isoformat()
             conn.execute(
@@ -434,6 +451,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     def logout():
         logout_user()
         session.pop("pending_2fa_user_id", None)
+        session.pop("my_contact_ids", None)
         return redirect(url_for("login"))
 
     @app.route("/forgot-password", methods=["GET", "POST"])
@@ -547,6 +565,124 @@ def create_app(test_config: dict | None = None) -> Flask:
     def faq():
         return render_template("faq.html")
 
+    @app.route("/contact", methods=["GET", "POST"])
+    def contact():
+        conn = get_conn()
+
+        def _load_client_contacts() -> list[dict]:
+            if current_user.is_authenticated:
+                rows = conn.execute(
+                    """
+                    SELECT id, full_name, subject, message, status, solution, resolved_at, created_at
+                    FROM contact_messages
+                    WHERE user_id = ?
+                    ORDER BY id DESC
+                    LIMIT 20
+                    """,
+                    (current_user.id,),
+                ).fetchall()
+                return [dict(r) for r in rows]
+
+            session_ids = [int(i) for i in (session.get("my_contact_ids") or []) if str(i).isdigit()]
+            if session_ids:
+                placeholders = ",".join("?" for _ in session_ids)
+                rows = conn.execute(
+                    f"""
+                    SELECT id, full_name, subject, message, status, solution, resolved_at, created_at
+                    FROM contact_messages
+                    WHERE user_id IS NULL AND id IN ({placeholders})
+                    ORDER BY id DESC
+                    LIMIT 20
+                    """,
+                    tuple(session_ids),
+                ).fetchall()
+                return [dict(r) for r in rows]
+            return []
+
+        if request.method == "POST":
+            full_name = (request.form.get("full_name") or "").strip()
+            email = (request.form.get("email") or "").strip().lower()
+            phone = (request.form.get("phone") or "").strip()
+            subject = (request.form.get("subject") or "").strip()
+            message = (request.form.get("message") or "").strip()
+            consent = (request.form.get("consent") or "").strip().lower()
+
+            if consent not in ("on", "true", "1", "yes"):
+                flash("Please check the consent box to allow us to process your contact inquiry.", "error")
+                return render_template(
+                    "contact.html",
+                    form_data={"full_name": full_name, "email": email, "phone": phone, "subject": subject, "message": message},
+                    previous_contacts=_load_client_contacts(),
+                ), 400
+
+            if not full_name or not email or not subject or not message:
+                flash("Please fill in your name, email, subject, and message.", "error")
+                return render_template(
+                    "contact.html",
+                    form_data={"full_name": full_name, "email": email, "phone": phone, "subject": subject, "message": message},
+                    previous_contacts=_load_client_contacts(),
+                ), 400
+
+            now = datetime.now(timezone.utc).isoformat()
+            uid = current_user.id if current_user.is_authenticated else None
+            cur = conn.execute(
+                """
+                INSERT INTO contact_messages (
+                    user_id, full_name, email, phone, subject, message,
+                    consent_accepted, consent_at, status, solution, ip_address, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'Pending', '', ?, ?)
+                """,
+                (
+                    uid,
+                    full_name,
+                    encrypt_value(email, fernet),
+                    encrypt_value(phone, fernet),
+                    subject,
+                    message,
+                    now,
+                    request.remote_addr or "unknown",
+                    now,
+                ),
+            )
+            if uid is None:
+                my_ids = list(session.get("my_contact_ids") or [])
+                my_ids.append(cur.lastrowid)
+                session["my_contact_ids"] = my_ids[-20:]
+
+            # Notify all admins about the new client inquiry
+            contact_id = cur.lastrowid
+            admins = conn.execute("SELECT id FROM users WHERE is_admin = 1").fetchall()
+            for adm in admins:
+                conn.execute(
+                    """
+                    INSERT INTO notifications (
+                        user_id, contact_id, role_target, title, message, link, is_read, created_at
+                    ) VALUES (?, ?, 'admin', ?, ?, ?, 0, ?)
+                    """,
+                    (
+                        adm["id"],
+                        contact_id,
+                        f"New Client Inquiry #{contact_id}",
+                        f"{full_name}: {subject}",
+                        "/admin#adm-contacts-section",
+                        now,
+                    ),
+                )
+
+            log_audit(conn, uid, "CONTACT_SUBMITTED", f"Inquiry #{contact_id} '{subject}' submitted (Pending)")
+            conn.commit()
+            flash("Thank you! Your inquiry (#" + str(contact_id) + ") is logged with status: Pending.", "success")
+            return redirect(url_for("contact"))
+
+        prefill = {}
+        if current_user.is_authenticated:
+            prefill = {"full_name": current_user.full_name, "email": current_user.email}
+        return render_template(
+            "contact.html",
+            form_data=prefill,
+            previous_contacts=_load_client_contacts(),
+        )
+
     @app.route("/")
     @login_required
     def dashboard():
@@ -555,6 +691,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             "dashboard.html",
             current_month=current_month,
             max_team_size=MAX_TINY_TEAM_SIZE,
+            business_type=current_user.business_type,
         )
 
     @app.route("/api/overview")
@@ -604,6 +741,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         return jsonify(
             {
                 "month": month,
+                "business_type": current_user.business_type,
                 "max_team_size": MAX_TINY_TEAM_SIZE,
                 "establishment": get_establishment_settings(conn, current_user.id),
                 "summary": summary,
@@ -1133,7 +1271,9 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify({"error": "Employee payslip not found."}), 404
 
         row = match.iloc[0].to_dict()
-        pdf_bytes = generate_payslip_pdf(current_user.company_name, row, month)
+        pdf_bytes = generate_payslip_pdf(
+            current_user.company_name, row, month, business_type=current_user.business_type
+        )
         filename = f"Payslip_{row['emp_code']}_{month}.pdf"
         return send_file(
             io.BytesIO(pdf_bytes),
@@ -1155,7 +1295,9 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         row = match.iloc[0].to_dict()
         phone = str(row.get("phone") or "").strip()
-        msg_text = format_whatsapp_payroll_message(current_user.company_name, row, month)
+        msg_text = format_whatsapp_payroll_message(
+            current_user.company_name, row, month, business_type=current_user.business_type
+        )
         wa_url = build_whatsapp_share_url(phone, msg_text)
 
         # Optional automated Twilio WhatsApp delivery if configured in environment
@@ -1211,6 +1353,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.route("/api/payroll/compliance-report")
     @login_required
     def api_compliance_report():
+        if current_user.business_type == "shop":
+            return jsonify({"error": "Statutory compliance report is only available for Company accounts."}), 400
         month = (request.args.get("month") or datetime.now().strftime("%Y-%m")).strip()
         conn = get_conn()
         df, _ = build_payroll_dataframe(conn, current_user.id, month, fernet=fernet)
@@ -1230,6 +1374,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.route("/api/establishment", methods=["GET", "PUT"])
     @login_required
     def api_establishment():
+        if current_user.business_type == "shop":
+            return jsonify({"error": "Tax & statutory settings are disabled for Shop accounts."}), 400
         conn = get_conn()
         if request.method == "GET":
             return jsonify(get_establishment_settings(conn, current_user.id))
@@ -1281,6 +1427,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.route("/api/employees/<int:emp_id>/overrides", methods=["POST"])
     @login_required
     def api_set_override(emp_id: int):
+        if current_user.business_type == "shop":
+            return jsonify({"error": "Tax overrides are disabled for Shop accounts."}), 400
         if not current_user.is_admin:
             return jsonify({"error": "Only authorized administrators can override eligibility decisions."}), 403
         data = request.get_json(silent=True) or {}
@@ -1486,7 +1634,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             dict(r)
             for r in conn.execute(
                 """
-                SELECT u.id, u.email, u.full_name, u.company_name,
+                SELECT u.id, u.email, u.full_name, u.company_name, u.business_type,
                        u.totp_enabled, u.is_admin, u.failed_attempts, u.locked_until, u.created_at,
                        COUNT(CASE WHEN e.is_active = 1 THEN 1 END) AS active_workers,
                        COUNT(DISTINCT pr.id) AS payroll_runs_count
@@ -1510,7 +1658,135 @@ def create_app(test_config: dict | None = None) -> Flask:
                 """
             ).fetchall()
         ]
-        return jsonify({"users": users, "audit_logs": logs})
+        contacts = []
+        for c in conn.execute(
+            """
+            SELECT id, user_id, full_name, email, phone, subject, message,
+                   status, solution, resolved_at, created_at
+            FROM contact_messages
+            ORDER BY id DESC
+            LIMIT 30
+            """
+        ).fetchall():
+            item = dict(c)
+            item["email"] = decrypt_value(item["email"], fernet)
+            item["phone"] = decrypt_value(item["phone"], fernet)
+            contacts.append(item)
+
+        return jsonify({"users": users, "audit_logs": logs, "contacts": contacts})
+
+    @app.route("/api/admin/contacts/<int:contact_id>/resolve", methods=["POST"])
+    @login_required
+    def api_admin_resolve_contact(contact_id: int):
+        if not current_user.is_admin:
+            return jsonify({"error": "Admin access required."}), 403
+        data = request.get_json(silent=True) or {}
+        status = (data.get("status") or "Solved").strip()
+        if status not in ("Pending", "Solved"):
+            return jsonify({"error": "Status must be Pending or Solved."}), 400
+        solution = (data.get("solution") or "").strip()
+        if status == "Solved" and not solution:
+            return jsonify({"error": "Please enter a solution before marking as Solved."}), 400
+
+        conn = get_conn()
+        existing = conn.execute(
+            "SELECT id, user_id, subject, status FROM contact_messages WHERE id = ?",
+            (contact_id,),
+        ).fetchone()
+        if not existing:
+            return jsonify({"error": "Contact inquiry not found."}), 404
+        if existing["status"] == "Solved":
+            return jsonify({"error": "This inquiry is already Solved and cannot be re-answered."}), 400
+
+        now = datetime.now(timezone.utc).isoformat()
+        resolved_at = now if status == "Solved" else None
+        conn.execute(
+            """
+            UPDATE contact_messages
+            SET status = ?, solution = ?, resolved_at = ?
+            WHERE id = ?
+            """,
+            (status, solution, resolved_at, contact_id),
+        )
+        if status == "Solved":
+            # Mark admin notifications for this inquiry as read and notify the client
+            conn.execute(
+                "UPDATE notifications SET is_read = 1 WHERE contact_id = ? AND role_target = 'admin'",
+                (contact_id,),
+            )
+            conn.execute(
+                """
+                INSERT INTO notifications (
+                    user_id, contact_id, role_target, title, message, link, is_read, created_at
+                ) VALUES (?, ?, 'client', ?, ?, ?, 0, ?)
+                """,
+                (
+                    existing["user_id"],
+                    contact_id,
+                    f"Query #{contact_id} Solved",
+                    f"Pragyan Solutions answered '{existing['subject']}': {solution}",
+                    "/contact#previous-contacts-section",
+                    now,
+                ),
+            )
+        log_audit(conn, current_user.id, "CONTACT_UPDATED", f"Inquiry #{contact_id} marked {status}")
+        conn.commit()
+        return jsonify({"message": f"Inquiry #{contact_id} updated ({status})."})
+
+    # --- Notification APIs (Admin & Client) ---
+    def _client_notif_filter():
+        if current_user.is_authenticated:
+            return "user_id = ?", [current_user.id]
+        session_ids = [int(i) for i in (session.get("my_contact_ids") or []) if str(i).isdigit()]
+        if session_ids:
+            ph = ",".join("?" for _ in session_ids)
+            return f"(role_target = 'client' AND user_id IS NULL AND contact_id IN ({ph}))", session_ids
+        return None, []
+
+    @app.route("/api/notifications")
+    def api_list_notifications():
+        where_sql, params = _client_notif_filter()
+        if not where_sql:
+            return jsonify({"unread_count": 0, "notifications": []})
+        conn = get_conn()
+        rows = [
+            dict(r)
+            for r in conn.execute(
+                f"""
+                SELECT id, contact_id, role_target, title, message, link, is_read, created_at
+                FROM notifications
+                WHERE {where_sql}
+                ORDER BY id DESC
+                LIMIT 20
+                """,
+                tuple(params),
+            ).fetchall()
+        ]
+        unread = sum(1 for r in rows if not r["is_read"])
+        return jsonify({"unread_count": unread, "notifications": rows})
+
+    @app.route("/api/notifications/<int:notif_id>/read", methods=["POST"])
+    def api_mark_notification_read(notif_id: int):
+        where_sql, params = _client_notif_filter()
+        if not where_sql:
+            return jsonify({"error": "Not authorized."}), 403
+        conn = get_conn()
+        conn.execute(
+            f"UPDATE notifications SET is_read = 1 WHERE id = ? AND {where_sql}",
+            (notif_id, *params),
+        )
+        conn.commit()
+        return jsonify({"message": "Notification marked as read."})
+
+    @app.route("/api/notifications/read-all", methods=["POST"])
+    def api_mark_all_notifications_read():
+        where_sql, params = _client_notif_filter()
+        if not where_sql:
+            return jsonify({"message": "No notifications."})
+        conn = get_conn()
+        conn.execute(f"UPDATE notifications SET is_read = 1 WHERE {where_sql}", tuple(params))
+        conn.commit()
+        return jsonify({"message": "All notifications marked as read."})
 
     @app.route("/api/admin/users/<int:user_id>/unlock", methods=["POST"])
     @login_required

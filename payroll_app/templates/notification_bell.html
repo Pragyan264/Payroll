@@ -1,0 +1,16 @@
+<div class="notif-wrap" id="notif-wrap">
+  <button type="button" class="btn btn-ghost btn-sm notif-btn" id="notif-toggle-btn" aria-label="Notifications">
+    &#128276; Alerts
+    <span class="notif-badge" id="notif-badge">0</span>
+  </button>
+  <div class="notif-dropdown" id="notif-dropdown" role="region" aria-label="Notifications List">
+    <div class="notif-header">
+      <strong>Notifications</strong>
+      <button type="button" class="btn btn-ghost btn-sm" id="notif-read-all-btn">Mark all read</button>
+    </div>
+    <div class="notif-list" id="notif-list">
+      <div class="muted small">No notifications yet.</div>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/notifications.js') }}"></script>

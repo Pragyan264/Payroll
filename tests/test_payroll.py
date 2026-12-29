@@ -38,7 +38,7 @@ def _extract_csrf(html_bytes: bytes) -> str:
     return m.group(1)
 
 
-def register_and_login(client, email="owner@tinyco.io", password="StrongPass@123!"):
+def register_and_login(client, email="owner@tinyco.io", password="StrongPass@123!", business_type="company"):
     page = client.get("/register")
     csrf = _extract_csrf(page.data)
     res = client.post(
@@ -47,6 +47,7 @@ def register_and_login(client, email="owner@tinyco.io", password="StrongPass@123
             "csrf_token": csrf,
             "full_name": "Test Owner",
             "company_name": "TinyCo",
+            "business_type": business_type,
             "email": email,
             "password": password,
         },
@@ -730,3 +731,251 @@ def test_custom_working_hours_per_day_for_overtime(client):
     assert row["working_hours_per_day"] == 10.0
     assert row["hourly_rate"] == 100.0
     assert row["overtime_pay"] == 600.0
+
+
+def test_shop_account_hides_tax_system_while_company_shows_it(client):
+    # 1. Shop account: no taxes / statutory deductions shown or applied
+    shop_csrf = register_and_login(client, email="myshop@tinyco.io", business_type="shop")
+    dash_html = client.get("/").data.decode("utf-8")
+    assert 'data-business-type="shop"' in dash_html
+    assert "Statutory Setup" not in dash_html
+    assert "Compliance CSV" not in dash_html
+
+    # High salary (1,50,000/mo) in Maharashtra still has 0 TDS, 0 PT, 0 EPF, 0 ESI, 0 LWF, 0 Gratuity
+    r = client.post(
+        "/api/employees",
+        headers={"X-CSRFToken": shop_csrf},
+        json={"full_name": "Shop Helper", "role": "Cashier", "monthly_salary": 150000, "state": "Maharashtra"},
+    )
+    assert r.status_code == 201
+    emp_id = r.get_json()["id"]
+
+    ov = client.get("/api/overview?month=2026-12").get_json()
+    assert ov["business_type"] == "shop"
+    worker = ov["employees"][0]
+    assert worker["tds_monthly"] == 0.0
+    assert worker["epf_employee"] == 0.0
+    assert worker["esi_employee"] == 0.0
+    assert worker["pt_employee"] == 0.0
+    assert worker["lwf_employee"] == 0.0
+    assert worker["gratuity_liability"] == 0.0
+    assert worker["net_pay"] == 150000.0
+
+    # Tax endpoints blocked for Shop accounts
+    assert client.get("/api/establishment").status_code == 400
+    assert client.get("/api/payroll/compliance-report?month=2026-12").status_code == 400
+
+    # PDF & WhatsApp work without tax details
+    pdf_res = client.get(f"/api/payslips/{emp_id}/pdf?month=2026-12")
+    assert pdf_res.status_code == 200
+    assert pdf_res.data.startswith(b"%PDF-")
+
+    wa_res = client.post(
+        f"/api/employees/{emp_id}/whatsapp",
+        headers={"X-CSRFToken": shop_csrf},
+        json={"month": "2026-12"},
+    )
+    assert wa_res.status_code == 200
+    assert "TDS" not in wa_res.get_json()["message"]
+
+    # 2. Company account: shows tax system and calculates TDS/LWF
+    client.get("/logout")
+    comp_csrf = register_and_login(client, email="mycorp@tinyco.io", business_type="company")
+    comp_html = client.get("/").data.decode("utf-8")
+    assert 'data-business-type="company"' in comp_html
+    assert "Statutory Setup" in comp_html
+    assert "Compliance CSV" in comp_html
+
+    r2 = client.post(
+        "/api/employees",
+        headers={"X-CSRFToken": comp_csrf},
+        json={"full_name": "Corp Engineer", "role": "Engineer", "monthly_salary": 150000, "state": "Maharashtra"},
+    )
+    assert r2.status_code == 201
+    ov_comp = client.get("/api/overview?month=2026-12").get_json()
+    assert ov_comp["business_type"] == "company"
+    assert ov_comp["employees"][0]["tds_monthly"] > 0
+    assert ov_comp["employees"][0]["pt_employee"] == 200.0
+
+
+def test_contact_us_page_and_consent_required(client):
+    register_and_login(client, email="riya@example.com")
+    page = client.get("/contact")
+    assert page.status_code == 200
+    assert b"Contact Us" in page.data
+    assert b'name="consent"' in page.data
+    csrf = _extract_csrf(page.data)
+
+    # Submitting without consent must fail with 400
+    no_consent = client.post(
+        "/contact",
+        data={
+            "csrf_token": csrf,
+            "full_name": "Riya Verma",
+            "email": "riya@example.com",
+            "subject": "Pricing question",
+            "message": "Hello team!",
+        },
+    )
+    assert no_consent.status_code == 400
+    assert b"consent" in no_consent.data.lower()
+
+    # Submitting with consent succeeds and encrypts PII at rest
+    with_consent = client.post(
+        "/contact",
+        data={
+            "csrf_token": csrf,
+            "full_name": "Riya Verma",
+            "email": "riya@example.com",
+            "phone": "+91 9988776655",
+            "subject": "Pricing question",
+            "message": "Hello team!",
+            "consent": "on",
+        },
+        follow_redirects=True,
+    )
+    assert with_consent.status_code == 200
+    assert b"logged with status: pending" in with_consent.data.lower()
+
+    conn = sqlite3.connect(str(client.application.test_db_path))
+    row = conn.execute("SELECT id, email, phone, consent_accepted, status FROM contact_messages ORDER BY id DESC LIMIT 1").fetchone()
+    conn.close()
+    assert row is not None
+    contact_id = row[0]
+    assert row[1].startswith("enc::")
+    assert row[2].startswith("enc::")
+    assert row[3] == 1
+    assert row[4] == "Pending"
+
+    # Client sees Pending status in previous contacts on /contact
+    after_page = client.get("/contact")
+    assert after_page.status_code == 200
+    assert b"Pricing question" in after_page.data
+    assert b"Pending" in after_page.data
+    client.get("/logout")
+
+    # Admin resolves the inquiry with a solution
+    admin_csrf = register_and_login(client, email="admin_support@tinyco.io")
+    conn = sqlite3.connect(str(client.application.test_db_path))
+    conn.execute("UPDATE users SET is_admin = 1 WHERE email = 'admin_support@tinyco.io'")
+    conn.commit()
+    conn.close()
+
+    res_solve = client.post(
+        f"/api/admin/contacts/{contact_id}/resolve",
+        headers={"X-CSRFToken": admin_csrf},
+        json={"status": "Solved", "solution": "TinyPay AI is free for fewer than 10 workers."},
+    )
+    assert res_solve.status_code == 200
+
+    # Once Solved, re-answering or reopening is blocked
+    res_reanswer = client.post(
+        f"/api/admin/contacts/{contact_id}/resolve",
+        headers={"X-CSRFToken": admin_csrf},
+        json={"status": "Solved", "solution": "Edited answer"},
+    )
+    assert res_reanswer.status_code == 400
+    assert "already Solved" in res_reanswer.get_json()["error"]
+
+    # Admin API lists decrypted contact details + solution
+    adm_data = client.get("/api/admin/users").get_json()
+    assert any(
+        c["id"] == contact_id
+        and c["email"] == "riya@example.com"
+        and c["status"] == "Solved"
+        and "fewer than 10" in c["solution"]
+        for c in adm_data["contacts"]
+    )
+    client.get("/logout")
+
+    # Client signs back in and sees Solved status + Solution on /contact
+    l_csrf = _extract_csrf(client.get("/login").data)
+    client.post(
+        "/login",
+        data={"csrf_token": l_csrf, "email": "riya@example.com", "password": "StrongPass@123!"},
+        follow_redirects=True,
+    )
+    solved_page = client.get("/contact")
+    assert b"Solved" in solved_page.data
+    assert b"TinyPay AI is free for fewer than 10 workers." in solved_page.data
+
+
+def test_admin_and_client_notifications_for_contact_queries(client):
+    # Create an admin user first
+    admin_csrf = register_and_login(client, email="notif_admin@tinyco.io")
+    conn = sqlite3.connect(str(client.application.test_db_path))
+    conn.execute("UPDATE users SET is_admin = 1 WHERE email = 'notif_admin@tinyco.io'")
+    conn.commit()
+    conn.close()
+    client.get("/logout")
+
+    # Client signs in and submits Contact Us query
+    client_csrf = register_and_login(client, email="notif_client@tinyco.io")
+    c_page = client.get("/contact")
+    c_csrf = _extract_csrf(c_page.data)
+    sub = client.post(
+        "/contact",
+        data={
+            "csrf_token": c_csrf,
+            "full_name": "Client One",
+            "email": "notif_client@tinyco.io",
+            "subject": "Need TDS help",
+            "message": "How is TDS split?",
+            "consent": "on",
+        },
+        follow_redirects=True,
+    )
+    assert sub.status_code == 200
+    client.get("/logout")
+
+    # Admin signs in and sees unread notification for the new client query
+    l_csrf = _extract_csrf(client.get("/login").data)
+    client.post(
+        "/login",
+        data={"csrf_token": l_csrf, "email": "notif_admin@tinyco.io", "password": "StrongPass@123!"},
+        follow_redirects=True,
+    )
+    adm_notifs = client.get("/api/notifications").get_json()
+    assert adm_notifs["unread_count"] >= 1
+    assert any("Need TDS help" in n["message"] and n["role_target"] == "admin" for n in adm_notifs["notifications"])
+
+    # Admin solves the query -> notifies ONLY the client who raised it (not admin, not other clients)
+    adm_data = client.get("/api/admin/users").get_json()
+    cid = adm_data["contacts"][0]["id"]
+    adm_dash_csrf = _extract_csrf(client.get("/admin").data)
+    r_solve = client.post(
+        f"/api/admin/contacts/{cid}/resolve",
+        headers={"X-CSRFToken": adm_dash_csrf},
+        json={"status": "Solved", "solution": "TDS is divided across remaining FY months."},
+    )
+    assert r_solve.status_code == 200
+
+    # Admin must NOT receive the client's Solved notification
+    adm_after_notifs = client.get("/api/notifications").get_json()
+    assert not any(n["role_target"] == "client" for n in adm_after_notifs["notifications"])
+    assert adm_after_notifs["unread_count"] == 0
+    client.get("/logout")
+
+    # Another unrelated client must NOT receive Client One's notification
+    register_and_login(client, email="other_client@tinyco.io")
+    other_notifs = client.get("/api/notifications").get_json()
+    assert other_notifs["unread_count"] == 0
+    assert other_notifs["notifications"] == []
+    client.get("/logout")
+
+    # Client One signs back in and sees ONLY their unread Solved notification, then marks all read
+    l2_csrf = _extract_csrf(client.get("/login").data)
+    dash_res = client.post(
+        "/login",
+        data={"csrf_token": l2_csrf, "email": "notif_client@tinyco.io", "password": "StrongPass@123!"},
+        follow_redirects=True,
+    )
+    c_dash_csrf = _extract_csrf(dash_res.data)
+    cli_notifs = client.get("/api/notifications").get_json()
+    assert cli_notifs["unread_count"] == 1
+    assert f"Query #{cid} Solved" == cli_notifs["notifications"][0]["title"]
+    assert "remaining FY months" in cli_notifs["notifications"][0]["message"]
+
+    read_all = client.post("/api/notifications/read-all", headers={"X-CSRFToken": c_dash_csrf})
+    assert read_all.status_code == 200
+    assert client.get("/api/notifications").get_json()["unread_count"] == 0

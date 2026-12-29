@@ -7,7 +7,7 @@
   <title>{{ current_user.company_name }} — TinyPay AI Payroll</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
 </head>
-<body>
+<body data-business-type="{{ business_type }}">
   <canvas id="bg-canvas" aria-hidden="true"></canvas>
 
   <div class="app-shell">
@@ -26,12 +26,17 @@
       <div class="topbar-actions">
         <input type="month" id="month-picker" class="month-picker" value="{{ current_month }}" />
         <button class="btn btn-accent" id="one-click-payroll-btn">&#9889; One-Click Payroll</button>
+        {% if business_type != 'shop' %}
         <button class="btn btn-ghost" id="est-btn">&#9878; Statutory Setup</button>
+        {% endif %}
         {% if current_user.is_admin %}
         <a class="btn btn-ghost" href="{{ url_for('admin_panel') }}">&#128737; Admin</a>
         {% endif %}
+        {% include "notification_bell.html" %}
         <button class="btn btn-ghost" id="security-center-btn">&#128274; Security</button>
+        {% if business_type != 'shop' %}
         <a class="btn btn-ghost" id="export-compliance-btn" href="#">Compliance CSV</a>
+        {% endif %}
         <a class="btn btn-ghost" id="export-csv-btn" href="#">Export CSV</a>
         <a class="btn btn-ghost" href="{{ url_for('logout') }}">Sign Out</a>
       </div>
@@ -45,12 +50,12 @@
         <div class="kpi-sub" id="kpi-gross-sub">Gross: &#8377;0.00</div>
       </article>
       <article class="kpi-card tilt-3d" data-tilt>
-        <div class="kpi-label">Employer Cost &amp; Gratuity</div>
+        <div class="kpi-label" id="kpi-card2-label">{{ 'Festival Bonuses' if business_type == 'shop' else 'Employer Cost & Gratuity' }}</div>
         <div class="kpi-value" id="kpi-er-cost">&#8377;0.00</div>
-        <div class="kpi-sub" id="kpi-er-sub">Contrib: &#8377;0.00 | Gratuity: &#8377;0.00</div>
+        <div class="kpi-sub" id="kpi-er-sub">{{ 'Team bonuses this month' if business_type == 'shop' else 'Contrib: ₹0.00 | Gratuity: ₹0.00' }}</div>
       </article>
       <article class="kpi-card tilt-3d" data-tilt>
-        <div class="kpi-label">Statutory &amp; LOP Deductions</div>
+        <div class="kpi-label" id="kpi-card3-label">{{ 'Unpaid Leave Deductions' if business_type == 'shop' else 'Statutory & LOP Deductions' }}</div>
         <div class="kpi-value" id="kpi-deductions">&#8377;0.00</div>
         <div class="kpi-sub" id="kpi-run-status">Draft calculation</div>
       </article>
@@ -179,55 +184,63 @@
           <label><span>WhatsApp Phone</span><input type="text" id="emp-phone" placeholder="+91 9876543210" /></label>
         </div>
         <div class="form-grid-2">
-          <label><span>Monthly Gross / CTC (&#8377;)</span><input type="number" id="emp-salary" step="0.01" min="1" required /></label>
-          <label><span>Basic Salary (&#8377;)</span><input type="number" id="emp-basic" step="0.01" min="0" placeholder="Auto 50% if blank" /></label>
+          <label><span>Monthly Salary (&#8377;)</span><input type="number" id="emp-salary" step="0.01" min="1" required /></label>
+          <label class="tax-only"><span>Basic Salary (&#8377;)</span><input type="number" id="emp-basic" step="0.01" min="0" placeholder="Auto 50% if blank" /></label>
         </div>
-        <div class="form-grid-2">
-          <label><span>HRA (&#8377;)</span><input type="number" id="emp-hra" step="0.01" min="0" placeholder="Auto 25% if blank" /></label>
-          <label><span>Dearness Allowance / DA (&#8377;)</span><input type="number" id="emp-da" step="0.01" min="0" value="0" /></label>
-        </div>
-        <div class="form-grid-2">
-          <label><span>Conveyance Allowance (&#8377;)</span><input type="number" id="emp-conv" step="0.01" min="0" placeholder="Auto 10%" /></label>
-          <label><span>Other Allowances (&#8377;)</span><input type="number" id="emp-other" step="0.01" min="0" placeholder="Auto 15%" /></label>
-        </div>
-        <div class="form-grid-2">
-          <label>
-            <span>Work State (PT &amp; LWF)</span>
-            <select id="emp-state">
-              <option value="Maharashtra">Maharashtra</option>
-              <option value="Uttar Pradesh">Uttar Pradesh (No PT)</option>
-              <option value="Karnataka">Karnataka</option>
-              <option value="Delhi">Delhi (No PT)</option>
-              <option value="Tamil Nadu">Tamil Nadu</option>
-              <option value="Gujarat">Gujarat</option>
-              <option value="Telangana">Telangana</option>
-              <option value="West Bengal">West Bengal</option>
-              <option value="Haryana">Haryana (No PT)</option>
-              <option value="Rajasthan">Rajasthan (No PT/LWF)</option>
-            </select>
-          </label>
-          <label>
-            <span>Tax Regime (FY 2026-27)</span>
-            <select id="emp-regime">
-              <option value="new">New Tax Regime (Std Ded &#8377;75k)</option>
-              <option value="old">Old Tax Regime (80C/80D/HRA)</option>
-            </select>
-          </label>
-        </div>
-        <div class="form-grid-2">
-          <label><span>Age (Years)</span><input type="number" id="emp-age" min="18" max="100" value="30" /></label>
-          <label>
-            <span>Gender (PT Exemptions)</span>
-            <select id="emp-gender">
-              <option value="Other">Other</option>
-              <option value="Female">Female</option>
-              <option value="Male">Male</option>
-            </select>
-          </label>
-        </div>
-        <div class="form-grid-2">
-          <label><span>80C Declaration (Old Regime &#8377;)</span><input type="number" id="emp-80c" step="100" min="0" value="0" /></label>
-          <label><span>80D + HRA Exempt (Old Regime &#8377;)</span><input type="number" id="emp-80d" step="100" min="0" value="0" /></label>
+        <div class="tax-only" id="emp-tax-fields" style="display:grid; gap:14px;">
+          <div class="form-grid-2">
+            <label><span>HRA (&#8377;)</span><input type="number" id="emp-hra" step="0.01" min="0" placeholder="Auto 25% if blank" /></label>
+            <label><span>Dearness Allowance / DA (&#8377;)</span><input type="number" id="emp-da" step="0.01" min="0" value="0" /></label>
+          </div>
+          <div class="form-grid-2">
+            <label><span>Conveyance Allowance (&#8377;)</span><input type="number" id="emp-conv" step="0.01" min="0" placeholder="Auto 10%" /></label>
+            <label><span>Other Allowances (&#8377;)</span><input type="number" id="emp-other" step="0.01" min="0" placeholder="Auto 15%" /></label>
+          </div>
+          <div class="form-grid-2">
+            <label>
+              <span>Work State (PT &amp; LWF)</span>
+              <select id="emp-state">
+                <option value="Maharashtra">Maharashtra</option>
+                <option value="Uttar Pradesh">Uttar Pradesh (No PT)</option>
+                <option value="Karnataka">Karnataka</option>
+                <option value="Delhi">Delhi (No PT)</option>
+                <option value="Tamil Nadu">Tamil Nadu</option>
+                <option value="Gujarat">Gujarat</option>
+                <option value="Telangana">Telangana</option>
+                <option value="West Bengal">West Bengal</option>
+                <option value="Haryana">Haryana (No PT)</option>
+                <option value="Rajasthan">Rajasthan (No PT/LWF)</option>
+              </select>
+            </label>
+            <label>
+              <span>Tax Regime (FY 2026-27)</span>
+              <select id="emp-regime">
+                <option value="new">New Tax Regime (Std Ded &#8377;75k)</option>
+                <option value="old">Old Tax Regime (80C/80D/HRA)</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-grid-2">
+            <label><span>Age (Years)</span><input type="number" id="emp-age" min="18" max="100" value="30" /></label>
+            <label>
+              <span>Gender (PT Exemptions)</span>
+              <select id="emp-gender">
+                <option value="Other">Other</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-grid-2">
+            <label><span>80C Declaration (Old Regime &#8377;)</span><input type="number" id="emp-80c" step="100" min="0" value="0" /></label>
+            <label><span>80D + HRA Exempt (Old Regime &#8377;)</span><input type="number" id="emp-80d" step="100" min="0" value="0" /></label>
+          </div>
+          <label><span>Prior TDS Deducted in FY (&#8377;)</span><input type="number" id="emp-prior-tds" step="0.01" min="0" value="0" /></label>
+          <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.84rem;">
+            <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-member" style="width:auto;" /> Existing EPF Member</label>
+            <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-full" style="width:auto;" /> EPF on Full Basic</label>
+            <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-disabled" style="width:auto;" /> Person with Disability (ESI &#8377;25k)</label>
+          </div>
         </div>
         <div class="form-grid-2">
           <label><span>Working Days / Month</span><input type="number" id="emp-days" min="1" max="31" value="22" required /></label>
@@ -236,12 +249,6 @@
         <div class="form-grid-2">
           <label><span>Overtime Multiplier</span><input type="number" id="emp-ot-mult" step="0.05" min="1" value="1.5" required /></label>
           <label><span>Annual Paid Leave Quota</span><input type="number" id="emp-leave-quota" min="0" value="12" required /></label>
-        </div>
-        <label><span>Prior TDS Deducted in FY (&#8377;)</span><input type="number" id="emp-prior-tds" step="0.01" min="0" value="0" /></label>
-        <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.84rem;">
-          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-member" style="width:auto;" /> Existing EPF Member</label>
-          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-epf-full" style="width:auto;" /> EPF on Full Basic</label>
-          <label style="display:flex; align-items:center; gap:6px;"><input type="checkbox" id="emp-disabled" style="width:auto;" /> Person with Disability (ESI &#8377;25k)</label>
         </div>
         <button type="submit" class="btn btn-primary">Save Worker</button>
       </form>
@@ -456,6 +463,7 @@
     </div>
   </div>
 
+  {% if business_type != 'shop' %}
   <!-- Establishment Statutory Settings Modal -->
   <div class="modal-backdrop" id="est-modal">
     <div class="modal-card">
@@ -502,6 +510,7 @@
       <div id="tax-modal-body"></div>
     </div>
   </div>
+  {% endif %}
 
   <div class="toast" id="toast"></div>
   {% include "cookie_banner.html" %}

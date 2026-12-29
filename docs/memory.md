@@ -1,17 +1,19 @@
 # memory.md — Project Memory
 
 ## 1. Current Project Status
-- **Status**: Production-ready local SaaS build; all **18 Pytest unit & integration tests** pass (`python -m pytest -v`).
+- **Status**: Production-ready local SaaS build; all **21 Pytest unit & integration tests** pass (`python -m pytest -v`).
 - **Workspace**: `c:\Users\PERSONAL\OneDrive\Desktop\Payroll`
+- **GitHub Repo**: `https://github.com/Pragyan264/Payroll.git` (pushed `f80be41`; local updates since then ready to commit/push).
 - **Database**: SQLite (`payroll.db`) initialized and migrated; demo workspace (`admin@payroll.local` / `Admin@12345!`) is active with `is_admin = 0`.
 
 ---
 
 ## 2. Completed Features
 - Core tiny-team (`< 10` workers) payroll engine in Pandas, ReportLab INR PDF payslips, Matplotlib charts, and AI Payroll Copilot.
+- **Company vs. Shop Account Mode**: `Company` accounts show full Indian FY 2026–27 TDS, EPF, ESI, PT, LWF, and Gratuity; `Shop` accounts omit the tax system completely.
 - Complete Indian FY 2026–27 Tax & Statutory Engine: New/Old TDS regimes, EPF (50% allowance add-back), ESI, state-wise PT (skipped in UP/Delhi/Haryana/Rajasthan), state-wise LWF, and employer-only Gratuity liability.
 - Security suite: Argon2id, strong password policy, email verification, password reset links, QR TOTP 2FA, brute-force lockout, Fernet PII encryption, CSRF, CSP, rate limiting, and encrypted backup/restore tests.
-- UI & Pages: Deep Sage Green + Warm Ivory + Vibrant Vermillion Red 3D theme, 6-column non-scrolling table, WhatsApp salary notifications, Admin Panel (`/admin`), Privacy Policy, Terms & Conditions, FAQ (`/faq`), Cookie Consent Banner, Custom 404 page, and 3-column Footer.
+- UI, Support & Pages: Deep Sage Green + Warm Ivory + Vibrant Vermillion Red 3D theme, 6-column non-scrolling table, WhatsApp salary notifications, Admin Panel (`/admin`), Contact Us (`/contact`) with Consent + `Pending`/`Solved` inquiry tracking (locked once solved), Admin & Client Notification System (`🔔 Alerts`), Privacy Policy, Terms & Conditions, FAQ (`/faq`), Cookie Consent Banner, Custom 404 page, and 3-column Footer (**Pragyan Solutions**).
 
 ---
 
@@ -38,12 +40,13 @@
 ## 6. Things AI Should Remember
 - Never exceed `MAX_TINY_TEAM_SIZE = 9` active workers.
 - Never deduct Gratuity from employee `net_pay`.
+- Never show tax/statutory calculations, modals, or badges to `business_type == 'shop'` accounts.
+- Never allow re-answering or reopening a Contact Us inquiry once `status == 'Solved'`, and never leak client notifications across sessions (`clear my_contact_ids` on login/logout).
 - Always run `python -m pytest -v` after modifying backend, tax, security, or template logic.
-- Always keep `employee` PII (`email`, `phone`) encrypted in SQLite via `encrypt_value` / `decrypt_value`.
-- Footer owner label is currently intentionally set to `Owner of this product: Pending` and GitHub handle was removed per user request.
+- Always keep employee and contact inquiry PII (`email`, `phone`) encrypted in SQLite via `encrypt_value` / `decrypt_value`.
+- Footer owner/company label is `Pragyan Solutions`, Instagram link is `https://www.instagram.com/pragyansolutions/`, user workspace company name is hidden from the footer, and GitHub handle is removed.
 
 ---
 
 ## 7. Last Completed Task
-- Created project governance documentation suite: `PRD.md`, `Architecture.md`, `rules.md`, `Design.md`, `Tasks.md`, and `memory.md`.
-- Previously completed: Added `working_hours_per_day` option across employee forms, **📅 Working Days / Hrs** modal, **⏱ Log Overtime** modal, payroll table, APIs, and tests (`18 passed`).
+- Updated all 6 governance documents in `docs/` (`PRD.md`, `Architecture.md`, `rules.md`, `Design.md`, `Tasks.md`, `memory.md`) to reflect Company vs. Shop accounts, Pragyan Solutions branding, Contact Us + Consent + `Pending`/`Solved` locking, and the Admin/Client Notification System (`21 passed`).

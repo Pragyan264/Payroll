@@ -1,12 +1,21 @@
 (function () {
   const state = {
     month: document.getElementById("month-picker")?.value || "",
+    businessType: document.body?.dataset?.businessType || "company",
     employees: [],
     summary: {},
     establishment: {},
     maxTeamSize: 9,
     attTarget: null,
   };
+
+  function applyBusinessTypeUI() {
+    const isShop = state.businessType === "shop";
+    document.querySelectorAll(".tax-only").forEach((el) => {
+      el.style.display = isShop ? "none" : "";
+    });
+  }
+  applyBusinessTypeUI();
 
   const fmt = (val) =>
     "₹" + Number(val || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -84,21 +93,40 @@
   async function loadOverview() {
     state.month = document.getElementById("month-picker").value;
     document.getElementById("export-csv-btn").href = `/api/payroll/export-csv?month=${encodeURIComponent(state.month)}`;
-    document.getElementById("export-compliance-btn").href = `/api/payroll/compliance-report?month=${encodeURIComponent(state.month)}`;
+    const compBtn = document.getElementById("export-compliance-btn");
+    if (compBtn) {
+      compBtn.href = `/api/payroll/compliance-report?month=${encodeURIComponent(state.month)}`;
+    }
 
     const data = await api(`/api/overview?month=${encodeURIComponent(state.month)}`);
+    state.businessType = data.business_type || state.businessType || "company";
+    const isShop = state.businessType === "shop";
+    applyBusinessTypeUI();
+
     state.employees = data.employees || [];
     state.summary = data.summary || {};
     state.establishment = data.establishment || {};
     state.maxTeamSize = data.max_team_size || 9;
 
     // KPIs
-    document.getElementById("team-cap-badge").textContent = `${state.summary.employee_count || 0} / ${state.maxTeamSize} workers (${state.establishment.state || "India"})`;
+    document.getElementById("team-cap-badge").textContent = isShop
+      ? `${state.summary.employee_count || 0} / ${state.maxTeamSize} workers (Shop)`
+      : `${state.summary.employee_count || 0} / ${state.maxTeamSize} workers (${state.establishment.state || "India"})`;
     document.getElementById("kpi-net").textContent = fmt(state.summary.total_net);
     document.getElementById("kpi-gross-sub").textContent = `Gross: ${fmt(state.summary.total_gross)} | Base: ${fmt(state.summary.total_base)}`;
-    document.getElementById("kpi-er-cost").textContent = fmt(state.summary.total_employer_cost);
-    document.getElementById("kpi-er-sub").textContent = `Contrib: ${fmt(state.summary.total_employer_contributions)} | Gratuity: ${fmt(state.summary.total_gratuity_liability)}`;
-    document.getElementById("kpi-deductions").textContent = fmt(state.summary.total_deductions);
+    if (isShop) {
+      document.getElementById("kpi-card2-label").textContent = "Festival Bonuses";
+      document.getElementById("kpi-er-cost").textContent = fmt(state.summary.total_bonus);
+      document.getElementById("kpi-er-sub").textContent = "Team bonuses this month";
+      document.getElementById("kpi-card3-label").textContent = "Unpaid Leave Deductions";
+      document.getElementById("kpi-deductions").textContent = fmt(state.summary.total_unpaid_deduction ?? state.summary.total_deductions);
+    } else {
+      document.getElementById("kpi-card2-label").textContent = "Employer Cost & Gratuity";
+      document.getElementById("kpi-er-cost").textContent = fmt(state.summary.total_employer_cost);
+      document.getElementById("kpi-er-sub").textContent = `Contrib: ${fmt(state.summary.total_employer_contributions)} | Gratuity: ${fmt(state.summary.total_gratuity_liability)}`;
+      document.getElementById("kpi-card3-label").textContent = "Statutory & LOP Deductions";
+      document.getElementById("kpi-deductions").textContent = fmt(state.summary.total_deductions);
+    }
     document.getElementById("kpi-ot").textContent = fmt(state.summary.total_overtime);
     document.getElementById("kpi-ot-hours").textContent = `${Number(state.summary.total_overtime_hours || 0).toFixed(1)} hrs | Bonus: ${fmt(state.summary.total_bonus)}`;
     document.getElementById("kpi-run-status").textContent = data.payroll_run
@@ -113,6 +141,7 @@
   }
 
   function renderTable(rows) {
+    const isShop = state.businessType === "shop";
     const tbody = document.getElementById("payroll-tbody");
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="6" class="muted">No active workers yet. Click "+ Add Worker" to get started.</td></tr>`;
@@ -127,7 +156,7 @@
           <strong>${escapeHtml(r.full_name)}</strong>
           <div class="muted small">${escapeHtml(r.emp_code)} &bull; ${escapeHtml(r.role)}</div>
           <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
-            <span class="badge badge-indigo">${escapeHtml(r.state)}</span>
+            ${isShop ? "" : `<span class="badge badge-indigo">${escapeHtml(r.state)}</span>`}
             <span class="badge ${r.paid_leave_remaining <= 2 ? "badge-amber" : "badge-emerald"}">
               Paid Leave Bal: ${r.paid_leave_remaining}/${r.paid_leave_quota}d
             </span>
@@ -136,7 +165,7 @@
         <td>
           <div><strong>${fmt(r.monthly_salary)}</strong></div>
           <div class="muted small">Bonus: ${r.bonus_total > 0 ? `+${fmt(r.bonus_total)}` : "₹0.00"}</div>
-          <div class="muted small">Stat Ded: -${fmt(r.total_employee_statutory)}</div>
+          ${isShop ? "" : `<div class="muted small">Stat Ded: -${fmt(r.total_employee_statutory)}</div>`}
         </td>
         <td>
           <div style="display:flex; flex-wrap:wrap; gap:4px;">
@@ -154,11 +183,11 @@
         </td>
         <td>
           <strong style="font-size:0.95rem;">${fmt(r.net_pay)}</strong>
-          <div class="muted small">TDS: -${fmt(r.tds_monthly)}</div>
+          ${isShop ? "" : `<div class="muted small">TDS: -${fmt(r.tds_monthly)}</div>`}
         </td>
         <td>
           <div class="table-actions">
-            <button class="btn btn-ghost btn-sm" onclick="window.__openTaxModal(${r.employee_id})">Tax/Rules</button>
+            ${isShop ? "" : `<button class="btn btn-ghost btn-sm" onclick="window.__openTaxModal(${r.employee_id})">Tax/Rules</button>`}
             <button class="btn btn-ghost btn-sm" onclick="window.__openAtt(${r.employee_id})">Attend</button>
             <button class="btn btn-primary btn-sm" onclick="window.__openPayslip(${r.employee_id})">Payslip</button>
             <button class="btn btn-accent btn-sm" onclick="window.__sendWhatsApp(${r.employee_id})">WhatsApp</button>
@@ -576,17 +605,22 @@
   window.__openPayslip = (id) => {
     const emp = state.employees.find((e) => e.employee_id === id);
     if (!emp) return;
+    const isShop = state.businessType === "shop";
     document.getElementById("payslip-modal-title").textContent = `3D Payslip — ${emp.full_name} (${state.month})`;
     document.getElementById("payslip-preview-body").innerHTML = `
-      <div class="payslip-line"><span>Employee (${escapeHtml(emp.state)})</span><strong>${escapeHtml(emp.full_name)} (${escapeHtml(emp.emp_code)})</strong></div>
+      <div class="payslip-line"><span>Employee${isShop ? "" : ` (${escapeHtml(emp.state)})`}</span><strong>${escapeHtml(emp.full_name)} (${escapeHtml(emp.emp_code)})</strong></div>
       <div class="payslip-line"><span>Attendance</span><span>${emp.present_days}P / ${emp.paid_leave_days}PL / ${emp.effective_unpaid_days}UL</span></div>
-      <div class="payslip-line"><span>Basic + DA + Allowances</span><span>${fmt(emp.monthly_salary)}</span></div>
+      <div class="payslip-line"><span>${isShop ? "Monthly Base Salary" : "Basic + DA + Allowances"}</span><span>${fmt(emp.monthly_salary)}</span></div>
       <div class="payslip-line"><span>Overtime (${emp.overtime_hours} hrs @ ${emp.overtime_multiplier}x)</span><span>+${fmt(emp.overtime_pay)}</span></div>
       <div class="payslip-line"><span>Bonus / Arrears / Incentives</span><span>+${fmt(emp.bonus_total + (emp.arrears || 0) + (emp.incentives || 0))}</span></div>
       <div class="payslip-line"><span>Loss of Pay (Unpaid Leave)</span><span style="color:#E34234">-${fmt(emp.unpaid_deduction)}</span></div>
-      <div class="payslip-line"><span>EPF / ESI / PT / LWF</span><span style="color:#E34234">-${fmt(emp.epf_employee + emp.esi_employee + emp.pt_employee + emp.lwf_employee)}</span></div>
-      <div class="payslip-line"><span>Income Tax (Monthly TDS)</span><span style="color:#E34234">-${fmt(emp.tds_monthly)}</span></div>
-      <div class="payslip-line"><span>Employer Contrib + Gratuity (Info)</span><span>${fmt(emp.total_employer_contributions)} + ${fmt(emp.gratuity_liability)}</span></div>
+      ${
+        isShop
+          ? ""
+          : `<div class="payslip-line"><span>EPF / ESI / PT / LWF</span><span style="color:#E34234">-${fmt(emp.epf_employee + emp.esi_employee + emp.pt_employee + emp.lwf_employee)}</span></div>
+             <div class="payslip-line"><span>Income Tax (Monthly TDS)</span><span style="color:#E34234">-${fmt(emp.tds_monthly)}</span></div>
+             <div class="payslip-line"><span>Employer Contrib + Gratuity (Info)</span><span>${fmt(emp.total_employer_contributions)} + ${fmt(emp.gratuity_liability)}</span></div>`
+      }
       <div class="payslip-net"><span>Net Take-Home</span><span>${fmt(emp.net_pay)}</span></div>
     `;
     document.getElementById("download-pdf-link").href = `/api/payslips/${emp.employee_id}/pdf?month=${encodeURIComponent(state.month)}`;
@@ -698,7 +732,7 @@
   };
 
   // Establishment Statutory Setup
-  document.getElementById("est-btn").addEventListener("click", async () => {
+  document.getElementById("est-btn")?.addEventListener("click", async () => {
     const est = state.establishment || {};
     document.getElementById("est-state").value = est.state || "Maharashtra";
     document.getElementById("est-apply-state").checked = true;
@@ -710,7 +744,7 @@
     openModal("est-modal");
   });
 
-  document.getElementById("est-form").addEventListener("submit", async (e) => {
+  document.getElementById("est-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
       const res = await api("/api/establishment", {

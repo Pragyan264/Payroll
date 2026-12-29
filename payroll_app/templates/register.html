@@ -37,6 +37,13 @@
           <input type="text" name="company_name" placeholder="BrightSpark Studio" required />
         </label>
         <label>
+          <span>Account Type</span>
+          <select name="business_type" id="reg-business-type" required>
+            <option value="company">Company &mdash; Show all taxes &amp; statutory deductions (TDS, EPF, ESI, PT, LWF, Gratuity)</option>
+            <option value="shop">Shop &mdash; Simple payroll without tax system (Salary, Leaves, Overtime, Bonuses)</option>
+          </select>
+        </label>
+        <label>
           <span>Work Email</span>
           <input type="email" name="email" placeholder="alex@brightspark.io" required />
         </label>

@@ -16,6 +16,14 @@ from .statutory_rules import load_rules_for_month
 MAX_TINY_TEAM_SIZE = 9  # Designed specifically for businesses with fewer than 10 workers
 
 
+def get_user_business_type(conn, user_id: int) -> str:
+    """Return 'shop' or 'company' for the workspace owner."""
+    row = conn.execute("SELECT business_type FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row and row["business_type"] in ("company", "shop"):
+        return str(row["business_type"])
+    return "company"
+
+
 def get_establishment_settings(conn, user_id: int) -> dict[str, Any]:
     row = conn.execute(
         "SELECT * FROM establishment_settings WHERE user_id = ?",
@@ -37,6 +45,7 @@ def get_establishment_settings(conn, user_id: int) -> dict[str, Any]:
 def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Compute monthly Indian payroll, statutory deductions, and employer costs using Pandas."""
     year_prefix = f"{month[:4]}-%"
+    business_type = get_user_business_type(conn, user_id)
     establishment = get_establishment_settings(conn, user_id)
     rules = load_rules_for_month(conn, month)
 
@@ -122,11 +131,13 @@ def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tupl
         empty_df = pd.DataFrame(columns=columns)
         return empty_df, {
             "month": month,
+            "business_type": business_type,
             "employee_count": 0,
             "total_base": 0.0,
             "total_overtime": 0.0,
             "total_bonus": 0.0,
             "total_gross": 0.0,
+            "total_unpaid_deduction": 0.0,
             "total_deductions": 0.0,
             "total_statutory_employee": 0.0,
             "total_employer_contributions": 0.0,
@@ -224,37 +235,58 @@ def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tupl
         gross_pay = round(monthly_salary + overtime_pay + bonus_total + arrears + incentives, 2)
         earned_gross = round(max(0.0, gross_pay - unpaid_deduction), 2)
 
-        # Prorate salary components for Loss of Pay when computing statutory wage
-        lop_ratio = (earned_gross / gross_pay) if gross_pay > 0 else 1.0
-        wage_info = compute_statutory_wage(
-            basic=basic * lop_ratio,
-            da=da * lop_ratio,
-            hra=hra * lop_ratio,
-            conveyance=conveyance * lop_ratio,
-            other_allowances=other_allow * lop_ratio,
-            overtime_pay=overtime_pay,
-            bonus_total=bonus_total,
-            arrears=arrears,
-            incentives=incentives,
-        )
+        if business_type == "shop":
+            wage_info = {"statutory_wage": 0.0, "allowance_add_back": 0.0}
+            items = {}
+            tax_details = {}
+            epf_emp = epf_er = esi_emp = esi_er = pt_emp = lwf_emp = lwf_er = tds_mo = grat_liab = 0.0
+            total_emp_stat = 0.0
+            total_deductions = unpaid_deduction
+            net_pay = earned_gross
+            total_er_contrib = 0.0
+            employer_cost = earned_gross
+        else:
+            # Prorate salary components for Loss of Pay when computing statutory wage
+            lop_ratio = (earned_gross / gross_pay) if gross_pay > 0 else 1.0
+            wage_info = compute_statutory_wage(
+                basic=basic * lop_ratio,
+                da=da * lop_ratio,
+                hra=hra * lop_ratio,
+                conveyance=conveyance * lop_ratio,
+                other_allowances=other_allow * lop_ratio,
+                overtime_pay=overtime_pay,
+                bonus_total=bonus_total,
+                arrears=arrears,
+                incentives=incentives,
+            )
 
-        stat = evaluate_employee_deductions(
-            emp=emp,
-            earnings={"gross_pay": earned_gross, "statutory_wage": wage_info["statutory_wage"]},
-            establishment=establishment,
-            active_headcount=active_headcount,
-            month_str=month,
-            rules=rules,
-            overrides=overrides_by_emp.get(emp_id),
-        )
+            stat = evaluate_employee_deductions(
+                emp=emp,
+                earnings={"gross_pay": earned_gross, "statutory_wage": wage_info["statutory_wage"]},
+                establishment=establishment,
+                active_headcount=active_headcount,
+                month_str=month,
+                rules=rules,
+                overrides=overrides_by_emp.get(emp_id),
+            )
 
-        items = stat["items"]
-        total_emp_stat = stat["total_employee_statutory"]
-        total_deductions = round(unpaid_deduction + total_emp_stat, 2)
-        net_pay = round(max(0.0, earned_gross - total_emp_stat), 2)
-        total_er_contrib = stat["total_employer_contributions"]
-        total_er_liab = stat["total_employer_liabilities"]
-        employer_cost = round(earned_gross + total_er_contrib + total_er_liab, 2)
+            items = stat["items"]
+            tax_details = stat["tax_details"]
+            epf_emp = items["epf"]["employee_amount"]
+            epf_er = items["epf"]["employer_amount"]
+            esi_emp = items["esi"]["employee_amount"]
+            esi_er = items["esi"]["employer_amount"]
+            pt_emp = items["pt"]["employee_amount"]
+            lwf_emp = items["lwf"]["employee_amount"]
+            lwf_er = items["lwf"]["employer_amount"]
+            tds_mo = items["tds"]["employee_amount"]
+            grat_liab = items["gratuity"]["employer_liability"]
+            total_emp_stat = stat["total_employee_statutory"]
+            total_deductions = round(unpaid_deduction + total_emp_stat, 2)
+            net_pay = round(max(0.0, earned_gross - total_emp_stat), 2)
+            total_er_contrib = stat["total_employer_contributions"]
+            total_er_liab = stat["total_employer_liabilities"]
+            employer_cost = round(earned_gross + total_er_contrib + total_er_liab, 2)
 
         records.append(
             {
@@ -304,15 +336,15 @@ def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tupl
                 "earned_gross": earned_gross,
                 "statutory_wage": wage_info["statutory_wage"],
                 "allowance_add_back": wage_info["allowance_add_back"],
-                "epf_employee": items["epf"]["employee_amount"],
-                "epf_employer": items["epf"]["employer_amount"],
-                "esi_employee": items["esi"]["employee_amount"],
-                "esi_employer": items["esi"]["employer_amount"],
-                "pt_employee": items["pt"]["employee_amount"],
-                "lwf_employee": items["lwf"]["employee_amount"],
-                "lwf_employer": items["lwf"]["employer_amount"],
-                "tds_monthly": items["tds"]["employee_amount"],
-                "gratuity_liability": items["gratuity"]["employer_liability"],
+                "epf_employee": epf_emp,
+                "epf_employer": epf_er,
+                "esi_employee": esi_emp,
+                "esi_employer": esi_er,
+                "pt_employee": pt_emp,
+                "lwf_employee": lwf_emp,
+                "lwf_employer": lwf_er,
+                "tds_monthly": tds_mo,
+                "gratuity_liability": grat_liab,
                 "total_employee_statutory": total_emp_stat,
                 "total_deductions": total_deductions,
                 "total_employer_contributions": total_er_contrib,
@@ -321,7 +353,7 @@ def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tupl
                 "paid_leave_quota": quota,
                 "paid_leave_remaining": paid_leave_remaining,
                 "statutory_items": items,
-                "tax_details": stat["tax_details"],
+                "tax_details": tax_details,
                 "notes": notes,
             }
         )
@@ -330,11 +362,13 @@ def build_payroll_dataframe(conn, user_id: int, month: str, fernet=None) -> tupl
 
     summary = {
         "month": month,
+        "business_type": business_type,
         "employee_count": int(len(df)),
         "total_base": round(float(df["monthly_salary"].sum()), 2),
         "total_overtime": round(float(df["overtime_pay"].sum()), 2),
         "total_bonus": round(float(df["bonus_total"].sum()), 2),
         "total_gross": round(float(df["gross_pay"].sum()), 2),
+        "total_unpaid_deduction": round(float(df["unpaid_deduction"].sum()), 2),
         "total_deductions": round(float(df["total_deductions"].sum()), 2),
         "total_statutory_employee": round(float(df["total_employee_statutory"].sum()), 2),
         "total_employer_contributions": round(float(df["total_employer_contributions"].sum()), 2),
@@ -445,12 +479,17 @@ def run_one_click_payroll(conn, user_id: int, month: str, fernet=None) -> tuple[
 
 def generate_ai_insights(df: pd.DataFrame, summary: dict[str, Any], month: str) -> list[dict[str, str]]:
     """Produce actionable AI payroll & Indian tax insights."""
+    is_shop = summary.get("business_type") == "shop"
     if df.empty:
         return [
             {
                 "type": "info",
                 "title": "Team Setup Ready",
-                "detail": "Add up to 9 team members to unlock automated Indian tax, EPF/ESI/PT/LWF eligibility & one-click payroll.",
+                "detail": (
+                    "Add up to 9 shop staff to automate monthly salary, leaves, overtime & bonuses."
+                    if is_shop
+                    else "Add up to 9 team members to unlock automated Indian tax, EPF/ESI/PT/LWF eligibility & one-click payroll."
+                ),
             }
         ]
 
@@ -468,6 +507,25 @@ def generate_ai_insights(df: pd.DataFrame, summary: dict[str, Any], month: str) 
                 ),
             }
         )
+
+    if is_shop:
+        unpaid_total = float(df["unpaid_deduction"].sum())
+        if unpaid_total > 0:
+            insights.append(
+                {
+                    "type": "alert",
+                    "title": f"Unpaid Leave Deductions: ₹{unpaid_total:,.2f}",
+                    "detail": f"Pro-rata leave deductions applied for {int((df['unpaid_deduction'] > 0).sum())} worker(s).",
+                }
+            )
+        insights.append(
+            {
+                "type": "success",
+                "title": f"Shop Net Payroll: ₹{summary['total_net']:,.2f}",
+                "detail": f"{summary['employee_count']} worker(s) calculated automatically without tax deductions.",
+            }
+        )
+        return insights
 
     tds_total = float(df["tds_monthly"].sum())
     if tds_total > 0:
@@ -504,9 +562,10 @@ def generate_ai_insights(df: pd.DataFrame, summary: dict[str, Any], month: str) 
 
 def answer_ai_question(df: pd.DataFrame, summary: dict[str, Any], month: str, question: str) -> str:
     """Answer natural-language Indian payroll & tax questions."""
+    is_shop = summary.get("business_type") == "shop"
     q = (question or "").strip().lower()
     if df.empty:
-        return "Your team currently has no active employees. Add a worker first, and I can analyze salaries, TDS, EPF, ESI, PT, and overtime."
+        return "Your team currently has no active employees. Add a worker first, and I can analyze salaries, leaves, and overtime."
 
     bonus_match = re.search(r"(\d+(?:\.\d+)?)", q)
     if ("what if" in q or "simulate" in q) and "bonus" in q and bonus_match:
@@ -518,14 +577,14 @@ def answer_ai_question(df: pd.DataFrame, summary: dict[str, Any], month: str, qu
             f"gross payroll increases by ₹{extra:,.2f}, from ₹{summary['total_gross']:,.2f} to ₹{new_gross:,.2f}."
         )
 
-    if "tds" in q or "tax" in q or "income" in q:
+    if not is_shop and ("tds" in q or "tax" in q or "income" in q):
         tds_sum = float(df["tds_monthly"].sum())
         return (
             f"Total monthly TDS for {month} is ₹{tds_sum:,.2f} across "
             f"{int((df['tds_monthly'] > 0).sum())} taxable workers (FY 2026-27 New/Old regimes)."
         )
 
-    if "epf" in q or "esi" in q or "pt" in q or "lwf" in q or "gratuity" in q:
+    if not is_shop and ("epf" in q or "esi" in q or "pt" in q or "lwf" in q or "gratuity" in q):
         return (
             f"Monthly statutory summary ({month}): Employee EPF ₹{df['epf_employee'].sum():,.2f}, "
             f"ESI ₹{df['esi_employee'].sum():,.2f}, PT ₹{df['pt_employee'].sum():,.2f}, "
@@ -541,6 +600,14 @@ def answer_ai_question(df: pd.DataFrame, summary: dict[str, Any], month: str, qu
             f"{top['overtime_hours']:.1f} hrs (₹{top['overtime_pay']:,.2f})."
         )
 
+    if is_shop:
+        return (
+            f"For {month} ({summary['employee_count']} workers): Base ₹{summary['total_base']:,.2f}, "
+            f"Overtime ₹{summary['total_overtime']:,.2f}, Bonuses ₹{summary['total_bonus']:,.2f}, "
+            f"Unpaid Deductions -₹{summary['total_unpaid_deduction']:,.2f}, "
+            f"Net Take-Home ₹{summary['total_net']:,.2f}."
+        )
+
     return (
         f"For {month} ({summary['employee_count']} workers): Gross ₹{summary['total_gross']:,.2f}, "
         f"Total Deductions -₹{summary['total_deductions']:,.2f} (incl. TDS/EPF/ESI/PT/LWF/LOP), "
@@ -548,13 +615,15 @@ def answer_ai_question(df: pd.DataFrame, summary: dict[str, Any], month: str, qu
     )
 
 
-def format_whatsapp_payroll_message(company_name: str, row: dict[str, Any], month: str) -> str:
-    """Format a clear WhatsApp salary summary in INR with statutory breakdown."""
+def format_whatsapp_payroll_message(
+    company_name: str, row: dict[str, Any], month: str, business_type: str = "company"
+) -> str:
+    """Format a clear WhatsApp salary summary in INR."""
     lines = [
         f"*{company_name} — Salary Summary ({month})*",
         f"Hi {row['full_name']} ({row['emp_code']}), here are your payroll details:",
         "",
-        f"• *Base Salary (CTC):* ₹{float(row['monthly_salary']):,.2f}",
+        f"• *Base Salary:* ₹{float(row['monthly_salary']):,.2f}",
         (
             f"• *Leaves & Attendance:* {float(row['present_days']):.1f} Present | "
             f"{float(row['paid_leave_days']):.1f} Paid Leave (Left: {float(row['paid_leave_remaining']):.1f}d) | "
@@ -567,7 +636,10 @@ def format_whatsapp_payroll_message(company_name: str, row: dict[str, Any], mont
     ]
     if float(row.get("bonus_total") or 0) > 0:
         lines.append(f"• *Festival Bonus:* +₹{float(row['bonus_total']):,.2f}")
-    if float(row.get("total_deductions") or 0) > 0:
+    if business_type == "shop":
+        if float(row.get("unpaid_deduction") or 0) > 0:
+            lines.append(f"• *Unpaid Leave Deduction:* -₹{float(row['unpaid_deduction']):,.2f}")
+    elif float(row.get("total_deductions") or 0) > 0:
         lines.append(
             f"• *Deductions:* LOP ₹{float(row['unpaid_deduction']):,.2f} | "
             f"EPF ₹{float(row['epf_employee']):,.2f} | ESI ₹{float(row['esi_employee']):,.2f} | "

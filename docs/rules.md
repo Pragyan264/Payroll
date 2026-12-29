@@ -10,8 +10,10 @@
 
 ## 2. Security Requirements
 - **Never** store plain-text passwords, raw reset tokens, or raw email verification tokens in SQLite. Use **Argon2id** for passwords and **SHA-256** hashes for tokens.
-- **Never** store employee `email` or `phone` in plain text; always wrap with `encrypt_value(..., fernet)` before `INSERT`/`UPDATE` and `decrypt_value(..., fernet)` on read.
+- **Never** store employee or contact inquiry `email` / `phone` in plain text; always wrap with `encrypt_value(..., fernet)` before `INSERT`/`UPDATE` and `decrypt_value(..., fernet)` on read.
 - **Never** grant `is_admin = 1` to the public demo account (`admin@payroll.local`).
+- **Never** allow notifications or contact history to leak across sessions/users: clear `session["my_contact_ids"]` on `/login`, `/login/2fa`, and `/logout`, and filter authenticated queries strictly by `user_id = current_user.id`.
+- **Never** allow an admin to re-answer or reopen a `contact_messages` inquiry once its status is `Solved`.
 - Every state-changing HTTP method (`POST`, `PUT`, `DELETE`, `PATCH`) must pass CSRF validation (`X-CSRFToken` header or `csrf_token` form field).
 - Escape all user-supplied strings in JavaScript with `escapeHtml()` before inserting into `innerHTML`.
 - Maintain strict security headers (`Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`).

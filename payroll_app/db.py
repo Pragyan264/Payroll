@@ -36,6 +36,7 @@ def init_db(db_path: Path | str | None = None) -> None:
                 totp_enabled INTEGER NOT NULL DEFAULT 0,
                 is_admin INTEGER NOT NULL DEFAULT 0,
                 email_verified INTEGER NOT NULL DEFAULT 0,
+                business_type TEXT NOT NULL DEFAULT 'company',
                 failed_attempts INTEGER NOT NULL DEFAULT 0,
                 locked_until TEXT,
                 created_at TEXT NOT NULL
@@ -68,6 +69,38 @@ def init_db(db_path: Path | str | None = None) -> None:
                 used_at TEXT,
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS contact_messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                full_name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                phone TEXT DEFAULT '',
+                subject TEXT NOT NULL,
+                message TEXT NOT NULL,
+                consent_accepted INTEGER NOT NULL DEFAULT 1,
+                consent_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'Pending',
+                solution TEXT DEFAULT '',
+                resolved_at TEXT,
+                ip_address TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER,
+                contact_id INTEGER,
+                role_target TEXT NOT NULL, -- 'admin' or 'client'
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                link TEXT NOT NULL DEFAULT '/contact',
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+                FOREIGN KEY (contact_id) REFERENCES contact_messages (id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS employees (
@@ -219,6 +252,8 @@ def init_db(db_path: Path | str | None = None) -> None:
         if "email_verified" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;")
             conn.execute("UPDATE users SET email_verified = 1;")
+        if "business_type" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN business_type TEXT NOT NULL DEFAULT 'company';")
         # Never allow the public demo workspace account to hold admin privileges
         conn.execute("UPDATE users SET is_admin = 0 WHERE email = 'admin@payroll.local';")
         if "failed_attempts" not in cols:
@@ -270,6 +305,14 @@ def init_db(db_path: Path | str | None = None) -> None:
         ps_cols = {r["name"] for r in conn.execute("PRAGMA table_info(payslips);").fetchall()}
         if "statutory_breakdown_json" not in ps_cols:
             conn.execute("ALTER TABLE payslips ADD COLUMN statutory_breakdown_json TEXT;")
+
+        cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contact_messages);").fetchall()}
+        if "status" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'Pending';")
+        if "solution" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN solution TEXT DEFAULT '';")
+        if "resolved_at" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN resolved_at TEXT;")
 
         seed_statutory_rules(conn)
         conn.commit()
@@ -436,6 +479,8 @@ def seed_demo_data(db_path: Path | str | None = None, key_path: Path | str | Non
         if "email_verified" not in cols:
             conn.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;")
             conn.execute("UPDATE users SET email_verified = 1;")
+        if "business_type" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN business_type TEXT NOT NULL DEFAULT 'company';")
         # Never allow the public demo workspace account to hold admin privileges
         conn.execute("UPDATE users SET is_admin = 0 WHERE email = 'admin@payroll.local';")
         if "failed_attempts" not in cols:
@@ -487,6 +532,14 @@ def seed_demo_data(db_path: Path | str | None = None, key_path: Path | str | Non
         ps_cols = {r["name"] for r in conn.execute("PRAGMA table_info(payslips);").fetchall()}
         if "statutory_breakdown_json" not in ps_cols:
             conn.execute("ALTER TABLE payslips ADD COLUMN statutory_breakdown_json TEXT;")
+
+        cm_cols = {r["name"] for r in conn.execute("PRAGMA table_info(contact_messages);").fetchall()}
+        if "status" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN status TEXT NOT NULL DEFAULT 'Pending';")
+        if "solution" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN solution TEXT DEFAULT '';")
+        if "resolved_at" not in cm_cols:
+            conn.execute("ALTER TABLE contact_messages ADD COLUMN resolved_at TEXT;")
 
         seed_statutory_rules(conn)
         conn.commit()

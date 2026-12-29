@@ -52,8 +52,8 @@ All colors are defined as CSS custom properties in `payroll_app/static/css/style
 ---
 
 ## 7. Navigation
-- **Topbar** (`.topbar`): Sticky-feel rounded glass header containing brand logo, workspace title, worker cap badge, month picker, **One-Click Payroll**, **⚖️ Statutory Setup**, **🛡️ Admin** (admins only), **🔒 Security**, CSV exports, and **Sign Out**.
-- **Footer** (`.site-footer`): 3-column layout with Company & Owner status, Product Numbers & Capabilities, Contact Us + social pills, and bottom links (`Dashboard`, `Admin Panel`, `FAQ`, `Privacy Policy`, `Terms & Conditions`, `Cookie Settings`).
+- **Topbar** (`.topbar` with `position: relative; z-index: 40` so `.notif-dropdown` at `z-index: 200` layers cleanly above KPI cards and panels): Sticky-feel rounded glass header containing brand logo, workspace title, worker cap badge, month picker, **One-Click Payroll**, **⚖️ Statutory Setup** *(Company only)*, **🛡️ Admin** *(admins only)*, **🔔 Alerts** dropdown, **🔒 Security**, CSV exports, and **Sign Out**.
+- **Footer** (`.site-footer`): 3-column layout branded for **TinyPay AI Payroll / Pragyan Solutions** (hiding user's workspace company name), Product Numbers & Capabilities, Contact Us + social pills (LinkedIn, X, Instagram `@pragyansolutions`), and bottom line `© 2026 TinyPay AI Payroll • Company: Pragyan Solutions` with links (`Dashboard`, `Admin Panel`, `FAQ`, `Contact Us`, `Privacy Policy`, `Terms & Conditions`, `Cookie Settings`).
 
 ---
 

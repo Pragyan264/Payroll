@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <title>Contact Us — TinyPay AI Payroll</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <main class="app-shell" style="max-width: 1060px;">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="logo-cube">TP</div>
+        <div>
+          <h1>Contact Us</h1>
+          <div class="muted small">TinyPay AI Payroll &bull; Pragyan Solutions Support</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        {% include "notification_bell.html" %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('faq') }}">FAQ</a>
+        {% if current_user.is_authenticated %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard') }}">Back to Dashboard</a>
+        {% else %}
+          <a class="btn btn-primary btn-sm" href="{{ url_for('login') }}">Sign In</a>
+        {% endif %}
+      </div>
+    </header>
+
+    <div class="main-grid" style="grid-template-columns: minmax(0, 1.4fr) 1fr;">
+      <section class="panel">
+        <div class="brand-pill" style="margin-bottom: 12px;">
+          <span class="pulse-dot"></span>
+          Get in Touch
+        </div>
+        <h2 style="margin-top: 0;">Send Us a Message</h2>
+        <p class="muted small">Have a question about Indian payroll, tiny teams, or account setup? Reach out to Pragyan Solutions.</p>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, msg in messages %}
+              <div class="alert alert-{{ category }}">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+
+        <form method="POST" action="{{ url_for('contact') }}" class="stack-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-grid-2">
+            <label>
+              <span>Full Name</span>
+              <input type="text" name="full_name" value="{{ form_data.get('full_name', '') }}" placeholder="Your name" required />
+            </label>
+            <label>
+              <span>Email Address</span>
+              <input type="email" name="email" value="{{ form_data.get('email', '') }}" placeholder="you@example.com" required />
+            </label>
+          </div>
+          <div class="form-grid-2">
+            <label>
+              <span>Phone / WhatsApp (Optional)</span>
+              <input type="text" name="phone" value="{{ form_data.get('phone', '') }}" placeholder="+91 98765 43210" />
+            </label>
+            <label>
+              <span>Subject</span>
+              <input type="text" name="subject" id="contact-subject" value="{{ form_data.get('subject', '') }}" placeholder="e.g. Payroll setup question" required />
+            </label>
+          </div>
+          {% if previous_contacts %}
+          <label>
+            <span>Reference Previous Inquiry (Optional)</span>
+            <select id="contact-prev-select">
+              <option value="">New Inquiry (no reference)</option>
+              {% for c in previous_contacts %}
+              <option value="{{ c.id }}" data-subject="{{ c.subject }}" data-status="{{ c.status }}" data-solution="{{ c.solution or '' }}">
+                #{{ c.id }} &mdash; {{ c.subject }} [{{ c.status }}]
+              </option>
+              {% endfor %}
+            </select>
+            <div id="contact-prev-hint" class="muted small" style="margin-top:6px; display:none;"></div>
+          </label>
+          {% endif %}
+          <label>
+            <span>Message</span>
+            <textarea name="message" rows="5" placeholder="Write your message here..." required>{{ form_data.get('message', '') }}</textarea>
+          </label>
+
+          <label style="display:flex; align-items:flex-start; gap:10px; padding:12px 14px; border-radius:12px; background:#FAF8F2; border:1px solid var(--border); cursor:pointer;">
+            <input type="checkbox" name="consent" id="contact-consent" value="on" style="width:auto; margin-top:3px;" required />
+            <span style="margin:0; font-weight:500; font-size:0.84rem; line-height:1.45; color:var(--text);">
+              <strong>Consent:</strong> I agree to Pragyan Solutions (TinyPay AI Payroll) collecting and processing my contact information solely to respond to my inquiry, in accordance with the
+              <a href="{{ url_for('privacy') }}" style="color:var(--primary); font-weight:700;">Privacy Policy</a> and
+              <a href="{{ url_for('terms') }}" style="color:var(--primary); font-weight:700;">Terms &amp; Conditions</a>.
+            </span>
+          </label>
+
+          <button type="submit" class="btn btn-accent btn-lg">Submit Inquiry</button>
+        </form>
+      </section>
+
+      <aside>
+        <section class="panel">
+          <h2 style="margin-top: 0;">Pragyan Solutions Support</h2>
+          <div class="payslip-3d-card" style="display:grid; gap:10px; font-size:0.86rem;">
+            <div><strong>Support Email:</strong><br /><a href="mailto:support@tinypay.local" style="color:var(--primary); font-weight:700;">support@tinypay.local</a></div>
+            <div><strong>Phone / WhatsApp:</strong><br /><a href="tel:+919876543210" style="color:var(--primary); font-weight:700;">+91 98765 43210</a></div>
+            <div><strong>Support Hours:</strong><br /><span class="muted">Mon&ndash;Sat, 9:30 AM &ndash; 6:30 PM IST</span></div>
+          </div>
+          <div class="muted small" style="line-height:1.5; margin-bottom:10px;">
+            Connect with Pragyan Solutions on social media:
+          </div>
+          <div class="footer-social-links">
+            <a class="footer-social-pill" href="https://linkedin.com" target="_blank" rel="noopener noreferrer">LinkedIn &bull; @tinypayai</a>
+            <a class="footer-social-pill" href="https://x.com" target="_blank" rel="noopener noreferrer">X &bull; @tinypayai</a>
+            <a class="footer-social-pill" href="https://www.instagram.com/pragyansolutions/" target="_blank" rel="noopener noreferrer">Instagram &bull; @pragyansolutions</a>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel" id="previous-contacts-section">
+      <div class="panel-header">
+        <div>
+          <h2>Previous Contact Inquiries &amp; Solutions</h2>
+          <div class="muted small">Track whether your submitted inquiries are Pending or Solved with our team's response</div>
+        </div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-primary btn-sm contact-filter-btn" data-filter="all">All</button>
+          <button type="button" class="btn btn-ghost btn-sm contact-filter-btn" data-filter="Pending">Pending</button>
+          <button type="button" class="btn btn-ghost btn-sm contact-filter-btn" data-filter="Solved">Solved</button>
+        </div>
+      </div>
+
+      {% if previous_contacts %}
+        <div class="bonus-list" id="previous-contacts-list">
+          {% for c in previous_contacts %}
+          <div class="bonus-row contact-history-card" data-status="{{ c.status }}" style="flex-direction:column; align-items:flex-start; gap:8px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong>#{{ c.id }} &bull; {{ c.subject }}</strong>
+              <span class="badge {{ 'badge-emerald' if c.status == 'Solved' else 'badge-amber' }}">{{ c.status }}</span>
+            </div>
+            <div class="muted small">{{ c.message }}</div>
+            {% if c.status == 'Solved' and c.solution %}
+              <div class="ai-answer" style="width:100%; margin-top:2px;">
+                <strong>Solution (Pragyan Solutions):</strong> {{ c.solution }}
+              </div>
+            {% else %}
+              <div class="small" style="color:var(--amber); font-weight:600;">
+                Pending &mdash; Our support team is reviewing your inquiry.
+              </div>
+            {% endif %}
+            <div class="muted small">Submitted: {{ c.created_at[:10] }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="muted small">No previous contact inquiries yet. Submit the form above and your inquiry status (Pending / Solved) will appear here.</div>
+      {% endif %}
+    </section>
+
+    {% include "footer.html" %}
+  </main>
+
+  {% include "cookie_banner.html" %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="{{ url_for('static', filename='js/three_bg.js') }}"></script>
+  <script>
+    (function () {
+      const sel = document.getElementById("contact-prev-select");
+      const hint = document.getElementById("contact-prev-hint");
+      const subj = document.getElementById("contact-subject");
+      if (sel && hint) {
+        sel.addEventListener("change", () => {
+          const opt = sel.options[sel.selectedIndex];
+          if (!opt || !opt.value) {
+            hint.style.display = "none";
+            return;
+          }
+          const status = opt.dataset.status || "Pending";
+          const sol = opt.dataset.solution || "";
+          hint.style.display = "block";
+          hint.textContent = status === "Solved" && sol
+            ? "Previous Solution: " + sol
+            : "Current Status: Pending — awaiting support response.";
+          if (subj && !subj.value.trim()) {
+            subj.value = "Follow-up #" + opt.value + ": " + (opt.dataset.subject || "");
+          }
+        });
+      }
+
+      document.querySelectorAll(".contact-filter-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const filter = btn.dataset.filter;
+          document.querySelectorAll(".contact-filter-btn").forEach((b) => {
+            b.className = b === btn ? "btn btn-primary btn-sm contact-filter-btn" : "btn btn-ghost btn-sm contact-filter-btn";
+          });
+          document.querySelectorAll(".contact-history-card").forEach((card) => {
+            card.style.display = filter === "all" || card.dataset.status === filter ? "flex" : "none";
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

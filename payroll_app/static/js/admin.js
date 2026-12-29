@@ -38,6 +38,7 @@
     const data = await api("/api/admin/users");
     const users = data.users || [];
     const logs = data.audit_logs || [];
+    const contacts = data.contacts || [];
 
     const now = new Date();
     let twoFaCount = 0;
@@ -54,6 +55,9 @@
     document.getElementById("adm-2fa-users").textContent = twoFaCount;
     document.getElementById("adm-locked-users").textContent = lockedCount;
     document.getElementById("adm-total-workers").textContent = totalWorkers;
+    const pendingContacts = contacts.filter((c) => c.status !== "Solved").length;
+    document.getElementById("adm-pending-contacts").textContent = pendingContacts;
+    document.getElementById("adm-total-contacts-sub").textContent = `${contacts.length} total inquiries`;
 
     const tbody = document.getElementById("adm-users-tbody");
     if (!users.length) {
@@ -69,7 +73,10 @@
               <strong>${escapeHtml(u.full_name)}</strong>
               <div class="muted small">${escapeHtml(u.email)}</div>
             </td>
-            <td>${escapeHtml(u.company_name)}</td>
+            <td>
+              ${escapeHtml(u.company_name)}
+              <div class="muted small">${escapeHtml(String(u.business_type || "company").toUpperCase())}</div>
+            </td>
             <td>
               <span class="badge ${u.is_admin ? "badge-indigo" : "badge-amber"}">
                 ${u.is_admin ? "Admin" : "Owner"}
@@ -104,6 +111,42 @@
           </tr>`;
         })
         .join("");
+    }
+
+    const contactsEl = document.getElementById("adm-contacts-list");
+    if (contactsEl) {
+      if (!contacts.length) {
+        contactsEl.innerHTML = `<div class="muted small">No client contact inquiries yet.</div>`;
+      } else {
+        contactsEl.innerHTML = contacts
+          .map(
+            (c) => `
+          <div class="bonus-row adm-contact-card" data-status="${escapeHtml(c.status)}" style="flex-direction:column; align-items:flex-start; gap:8px; padding:14px;">
+            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; flex-wrap:wrap; gap:8px;">
+              <strong>#${c.id} &bull; ${escapeHtml(c.subject)}</strong>
+              <span class="badge ${c.status === "Solved" ? "badge-emerald" : "badge-amber"}">${escapeHtml(c.status)}</span>
+            </div>
+            <div class="small">
+              From: <strong>${escapeHtml(c.full_name)}</strong> (${escapeHtml(c.email)}${c.phone ? ` &bull; ${escapeHtml(c.phone)}` : ""})
+              &bull; <span class="muted">Submitted ${(c.created_at || "").slice(0, 10)}</span>
+              ${c.resolved_at ? ` &bull; <span class="muted">Solved ${(c.resolved_at || "").slice(0, 10)}</span>` : ""}
+            </div>
+            <div class="muted small">${escapeHtml(c.message)}</div>
+            ${
+              c.status === "Solved"
+                ? `<div class="ai-answer" style="width:100%; margin-top:2px;">
+                     <strong>Official Solution (Locked):</strong> ${escapeHtml(c.solution || "")}
+                   </div>`
+                : `<div style="display:flex; gap:8px; width:100%; flex-wrap:wrap;">
+                     <input type="text" id="sol-input-${c.id}" value="${escapeHtml(c.solution || "")}" placeholder="Write solution for client..." style="flex:1; min-width:220px;" />
+                     <button class="btn btn-primary btn-sm" onclick="window.__resolveContact(${c.id}, 'Solved')">Save Solution &amp; Mark Solved</button>
+                     <button class="btn btn-ghost btn-sm" onclick="window.__resolveContact(${c.id}, 'Pending')">Keep Pending</button>
+                   </div>`
+            }
+          </div>`
+          )
+          .join("");
+      }
     }
 
     const auditEl = document.getElementById("adm-audit-list");
@@ -144,6 +187,32 @@
       showToast(err.message, true);
     }
   };
+
+  window.__resolveContact = async (id, status) => {
+    const solution = document.getElementById(`sol-input-${id}`)?.value || "";
+    try {
+      const res = await api(`/api/admin/contacts/${id}/resolve`, {
+        method: "POST",
+        body: JSON.stringify({ status, solution }),
+      });
+      showToast(res.message);
+      await loadAdminData();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  };
+
+  document.querySelectorAll(".adm-contact-filter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const filter = btn.dataset.filter;
+      document.querySelectorAll(".adm-contact-filter").forEach((b) => {
+        b.className = b === btn ? "btn btn-primary btn-sm adm-contact-filter" : "btn btn-ghost btn-sm adm-contact-filter";
+      });
+      document.querySelectorAll(".adm-contact-card").forEach((card) => {
+        card.style.display = filter === "all" || card.dataset.status === filter ? "flex" : "none";
+      });
+    });
+  });
 
   document.getElementById("adm-refresh-btn").addEventListener("click", () => {
     loadAdminData().catch((err) => showToast(err.message, true));
